@@ -1132,18 +1132,25 @@ char *gc_normalize_block (char *block, status_code_t *status, char **message)
 
             case ';':
                 if(!comment) {
-                    *s1 = '\0';
-                    continue;
+                    *s2 = '\0';
+                    return block;
                 }
                 break;
 
             case '(':
-                // TODO: generate error if a left parenthesis is found inside a comment...
+                if(comment) {
+                    *status = Status_GCodeBadComment;
+                    return block;
+                }
                 comment = s1 + 1;
                 break;
 
             case ')':
-                if(comment && !(gc_state.skip_blocks || state_get() == STATE_CHECK_MODE)) {
+                if(!comment) {
+                    *status = Status_GCodeBadComment;
+                    return block;
+                }
+                if(!(gc_state.skip_blocks || state_get() == STATE_CHECK_MODE)) {
 
                     *s1 = '\0';
                     if(!hal.driver_cap.no_gcode_message_handling) {
@@ -1180,12 +1187,15 @@ char *gc_normalize_block (char *block, status_code_t *status, char **message)
                 break;
 
             default:
-                if(comment == NULL)
+                if(!comment)
                     *s2++ = CAPS(c);
                 break;
         }
         s1++;
     }
+
+    if(comment)
+        *status = Status_GCodeBadComment;
 
     *s2 = '\0';
 
@@ -1266,6 +1276,13 @@ status_code_t gc_execute_block (char *block)
         .p = On,
         .q = On,
         .r = On
+    };
+
+    PROGMEM static const parameter_words_t g76_words_required = {
+        .i = On,
+        .j = On,
+        .k = On,
+        .p = On
     };
 
     PROGMEM static const modal_groups_t jog_groups = {
@@ -3462,20 +3479,22 @@ status_code_t gc_execute_block (char *block)
                 if(axis_words.mask & ~(bit(X_AXIS)|bit(Z_AXIS)))
                     RETURN(Status_GcodeUnusedWords); // [Only X and Z axis words allowed]
 
-                if(gc_block.words.r && gc_block.values.r < 1.0f)
+                if((gc_block.words.r && gc_block.values.r < 1.0f) ||
+                    (gc_block.words.l && (gc_taper_type)gc_block.values.l > Taper_Both))
                     RETURN(Status_GcodeValueOutOfRange);
 
-                if(!axis_words.z || !(gc_block.words.i || gc_block.words.j || gc_block.words.k || gc_block.words.p))
+                if(!axis_words.z || (gc_block.words.mask & g76_words_required.mask) != g76_words_required.mask)
                     RETURN(Status_GcodeValueWordMissing);
 
                 if(gc_block.values.p < 0.0f || gc_block.values.ijk[J_VALUE] < 0.0f || gc_block.values.ijk[K_VALUE] < 0.0f)
                     RETURN(Status_NegativeValue);
 
-                if(gc_block.values.ijk[I_VALUE] == 0.0f ||
-                    gc_block.values.ijk[J_VALUE] == 0.0f ||
-                     gc_block.values.ijk[K_VALUE] <= gc_block.values.ijk[J_VALUE] ||
-                      (gc_block.words.l && (gc_taper_type)gc_block.values.l > Taper_Both))
-                    RETURN(Status_GcodeValueOutOfRange);
+                if(gc_block.values.p == 0.0f ||
+                    gc_block.values.xyz[Z_AXIS] == gc_state.position[Z_AXIS] ||
+                     gc_block.values.ijk[I_VALUE] == 0.0f ||
+                      gc_block.values.ijk[J_VALUE] == 0.0f ||
+                       gc_block.values.ijk[K_VALUE] <= gc_block.values.ijk[J_VALUE])
+                    RETURN(Status_GcodeInvalidTarget);
 
                 if(sspindle->rpm < sspindle->hal->rpm_min || sspindle->rpm > sspindle->hal->rpm_max)
                     RETURN(Status_GcodeRPMOutOfRange);
@@ -3876,21 +3895,23 @@ status_code_t gc_execute_block (char *block)
                     if(gc_parser_flags.motion_mode_changed && (gc_block.words.mask & ij_words.mask) != ij_words.mask)
                         RETURN(Status_GcodeValueWordMissing); // [I or J are unspecified in the first of a series of G5 commands]
 
-                    if(!(gc_block.words.i || gc_block.words.j)) {
-                        gc_block.values.ijk[I_VALUE] = - gc_block.values.p;
-                        gc_block.values.ijk[J_VALUE] = - gc_block.values.q;
-                    } else {
-                        // Convert I and J values to proper units.
-                        if (gc_block.modal.units_imperial) {
-                            gc_block.values.ijk[I_VALUE] *= MM_PER_INCH;
-                            gc_block.values.ijk[J_VALUE] *= MM_PER_INCH;
-                        }
-                        // Scale values if scaling active
-                        if(gc_block.modal.scaling_active) {
-                            gc_block.values.ijk[I_VALUE] *= gc_block.modal.scale_factor.ijk.values[X_AXIS];
-                            gc_block.values.ijk[J_VALUE] *= gc_block.modal.scale_factor.ijk.values[Y_AXIS];
-                        }
+                    if(!(gc_block.words.mask & ij_words.mask)) {
+                        gc_block.values.ijk[I_VALUE] = -gc_state.modal.spline_pq[X_AXIS];
+                        gc_block.values.ijk[J_VALUE] = -gc_state.modal.spline_pq[Y_AXIS];
+                    } else if((gc_block.words.mask & ij_words.mask) != ij_words.mask)
+                        RETURN(Status_GcodeValueWordMissing);
+
+                    // Convert I and J values to proper units.
+                    if (gc_block.modal.units_imperial) {
+                        gc_block.values.ijk[I_VALUE] *= MM_PER_INCH;
+                        gc_block.values.ijk[J_VALUE] *= MM_PER_INCH;
                     }
+                    // Scale values if scaling active
+                    if(gc_block.modal.scaling_active) {
+                        gc_block.values.ijk[I_VALUE] *= gc_block.modal.scale_factor.ijk.values[X_AXIS];
+                        gc_block.values.ijk[J_VALUE] *= gc_block.modal.scale_factor.ijk.values[Y_AXIS];
+                    }
+
                     // Convert P and Q values to proper units.
                     if (gc_block.modal.units_imperial) {
                         gc_block.values.p *= MM_PER_INCH;
@@ -3901,8 +3922,6 @@ status_code_t gc_execute_block (char *block)
                         gc_block.values.p *= gc_block.modal.scale_factor.ijk.values[X_AXIS];
                         gc_block.values.q *= gc_block.modal.scale_factor.ijk.values[Y_AXIS];
                     }
-                    gc_state.modal.spline_pq[X_AXIS] = gc_block.values.p;
-                    gc_state.modal.spline_pq[Y_AXIS] = gc_block.values.q;
                     gc_block.words.p = gc_block.words.q = gc_block.words.i = gc_block.words.j = Off;
                     break;
 
@@ -4824,6 +4843,8 @@ status_code_t gc_execute_block (char *block)
 
             case MotionMode_CubicSpline:
                 {
+                    gc_state.modal.spline_pq[X_AXIS] = gc_block.values.p;
+                    gc_state.modal.spline_pq[Y_AXIS] = gc_block.values.q;
                     point_2d_t cp1 = {
                         .x = gc_state.position[X_AXIS] + gc_block.values.ijk[X_AXIS],
                         .y = gc_state.position[Y_AXIS] + gc_block.values.ijk[Y_AXIS]

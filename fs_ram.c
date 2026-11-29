@@ -98,7 +98,7 @@ FLASHMEM static vfs_file_t *fs_open (const char *filename, const char *mode)
 
     if((file = malloc(sizeof(vfs_file_t) + sizeof(ram_file_t *) - 1))) {
 
-        if(rfile == NULL && (rfile = calloc(sizeof(ram_file_t), 1))) {
+        if(rfile == NULL && (rfile = calloc(1, sizeof(ram_file_t)))) {
 
             if(rfile->txbuf.s == NULL) {
                 rfile->txbuf.s = rfile->txbuf.data;

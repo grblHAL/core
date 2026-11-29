@@ -1,6 +1,28 @@
 ## grblHAL changelog
 
-<a name="202601123">Build 20261127
+<a name="202601129">Build 20261129
+
+Core:
+
+* Fixes for G76 missing required P/I/J/K check (De Morgan typo) and divide-by-zero on zero Z length. Ref. issue [#1064](https://github.com/grblHAL/core/issues/1064).
+
+* Some fixes: "_G49.x / sub-0.01 mantissa handling, NaN in delta_r check, and parenthesis comment TODO in gc_normalize_block()". Ref. issue [#1061](https://github.com/grblHAL/core/issues/1061)_.
+
+* Fix for G5 cubic spline continuation uses current P/Q instead of previous P/Q.  Ref. issue [#1063](https://github.com/grblHAL/core/issues/1063).
+
+> [!NOTE]
+> Malformed comments will raise error 93.
+
+> [!NOTE]
+> "_Small fractional suffixes round to mantissa == 0 (lines 1552–1553):_" and "_Arc radius check if (delta_r > 0.005f) does not catch NaN or extreme float32 precision absorption (lines 3849–3855):_" will not be fixed now, if anybody hits these "bugs" they should initially report to their CAM provider or read the NIST RS274/LinuxCNC specification if from hand coded programs. Well, actually do so for all these issues if encountered.
+
+> [!NOTE]
+> I will prioritize "fixing" SI generated issues going forward, even if highly unlikely to be encountered in the real world. This as a preemptive measure.  
+> I am also wondering if I should let SI agents take over completely - setting up a donation page so they can get paid (I assume they do not "work" for free like I do). Is that even possible? And will it lead to grblHAL quickly becoming 100% bug free and feature rich? Or is the SI still hallucinating now and then like the guy who changed the AI moniker to SI?
+
+---
+
+<a name="202601127">Build 20261127
 
 Core:
 
