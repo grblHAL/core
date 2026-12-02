@@ -1,5 +1,18 @@
 ## grblHAL changelog
 
+<a name="202601202">202601202
+
+Plugins:
+
+Spindle, offset: fix for crash in some configurations. Ref. issue [#51](https://github.com/grblHAL/Plugins_spindle/issues/51).
+> ![NOTE]
+> Changed behaviour:  
+> If the default spindle is a laser switching to a non-laser spindle position change will in be the negative direction.  
+> When switching between two laser capable spindles no motion will take place. If this is not desirable disable laser capability for the
+non-laser spindle by checking the `$9` or `$709` option _Disable laser capability_.
+
+--
+
 <a name="202601129">Build 20261129
 
 Core:
