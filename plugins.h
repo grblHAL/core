@@ -115,6 +115,7 @@ typedef struct {
     const char *interface;
     bool is_ethernet;
     bool link_up;
+    bool tls;
     bool dhcp; // TODO: move to network_services_t in next settings revision.
     uint16_t mbps;
     char mac[18];

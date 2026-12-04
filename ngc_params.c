@@ -784,7 +784,7 @@ FLASHMEM static char *ngc_name_tolower (char *s)
     uint_fast8_t len = 0;
 	char c, *s1 = s, *s2 = name;
 
-    while((c = *s1++) && len <= NGC_MAX_PARAM_LENGTH) {
+    while((c = *s1++) && len < NGC_MAX_PARAM_LENGTH) {
         if(c > ' ') {
             *s2++ = LCAPS(c);
             len++;

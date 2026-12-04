@@ -604,7 +604,7 @@ FLASHMEM void modbus_rtu_init (int8_t instance, int8_t dir_aux)
     };
 
     PROGMEM static const sys_command_t command_list[] = {
-        { "MODBUSSTATS", report_stats, { .allow_blocking = On }, { .str = "output Modbus RTU statistics" } },
+        { "MODBUSSTATS", report_stats, { .noargs = On, .allow_blocking = On }, { .str = "output Modbus RTU statistics" } },
     };
 
     static sys_commands_t commands = {

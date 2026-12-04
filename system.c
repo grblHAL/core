@@ -194,11 +194,12 @@ FLASHMEM void system_execute_startup (void *data)
         for(idx = 0; idx < N_STARTUP_LINE; idx++) {
             if(!settings_read_startup_line(idx, line))
                 report_execute_startup_message(line, Status_SettingReadFail);
-            else if(*line != '\0') {
+            else {
                 char *block = strtok(line, "|");
-                do {
+                while(block) {
                     report_execute_startup_message(block, gc_execute_block(block));
-                } while((block = strtok(NULL, "|")));
+                    block = strtok(NULL, "|");
+                };
             }
         }
 
@@ -784,9 +785,8 @@ FLASHMEM static status_code_t set_startup_line (sys_state_t state, char *args, u
                 char line[sizeof(stored_line_t)], *block;
 
                 strcpy(line, args);
-                block = strtok(line, "|");
 
-                do {
+                if((block = strtok(line, "|"))) do {
                     retval = gc_execute_block(block); // Execute gcode block to ensure block is valid.
                 } while(retval == Status_OK && (block = strtok(NULL, "|")));
             }
@@ -964,47 +964,47 @@ FLASHMEM const char *help_reboot (const char *cmd)
 PROGMEM static const sys_command_t sys_commands[] = {
     { "G", output_parser_state, { .noargs = On, .allow_blocking = On, .allow_redirect = On }, { .str = "output parser state" } },
     { "J", jog, {}, { .str = "$J=<gcode> - jog machine" } },
-    { "#", output_ngc_parameters, { .allow_blocking = On, .allow_redirect = On }, {
+    { "#", output_ngc_parameters, { .noargs = On, .allow_blocking = On, .allow_redirect = On }, {
         .str = "output offsets, tool table, probing and home position"
      ASCII_EOL "$#=<n> - output value for parameter <n>"
     } },
-    { "$", output_settings, { .allow_blocking = On }, {
+    { "$", output_settings, { .noargs = On, .allow_blocking = On }, {
         .str = "$<n> - output setting <n> value"
      ASCII_EOL "$<n>=<value> - assign <value> to settings <n>"
      ASCII_EOL "$$ - output all setting values"
      ASCII_EOL "$$=<n> - output setting details for setting <n>"
     } },
-    { "+", output_all_settings, { .allow_blocking = On }, { .str = "output all setting values" } },
-    { "SED", output_setting_description, { .allow_blocking = On }, { .str = "$SED=<n> - output settings description for setting <n>" } },
+    { "+", output_all_settings, { .noargs = On,.allow_blocking = On }, { .str = "output all setting values" } },
+    { "SED", output_setting_description, { .noargs = On, .allow_blocking = On }, { .str = "$SED=<n> - output settings description for setting <n>" } },
     { "B", toggle_block_delete, { .noargs = On, .help_fn = On }, { .fn = help_switches } },
     { "S", toggle_single_block, { .noargs = On, .help_fn = On }, { .fn = help_switches } },
     { "O", toggle_optional_stop, { .noargs = On, .help_fn = On }, { .fn = help_switches } },
     { "C", check_mode, { .noargs = On }, { .str = "enable check mode, <Reset> to exit" } },
-    { "X", disable_lock, { .allow_redirect = On }, { .str = "unlock machine" } },
-    { "H", home, { .help_fn = On }, { .fn = help_homing } },
-    { "HX", home_x },
-    { "HY", home_y },
-    { "HZ", home_z },
+    { "X", disable_lock, { .noargs = On, .allow_redirect = On }, { .str = "unlock machine" } },
+    { "H", home, { .noargs = On, .help_fn = On }, { .fn = help_homing } },
+    { "HX", home_x, { .noargs = On } },
+    { "HY", home_y, { .noargs = On } },
+    { "HZ", home_z, { .noargs = On } },
 #ifdef A_AXIS
-    { "HA", home_a },
+    { "HA", home_a, { .noargs = On } },
 #endif
 #ifdef B_AXIS
-    { "HB", home_b },
+    { "HB", home_b, { .noargs = On } },
 #endif
 #ifdef C_AXIS
-    { "HC", home_c },
+    { "HC", home_c, { .noargs = On } },
 #endif
 #ifdef U_AXIS
-    { "HU", home_u },
+    { "HU", home_u, { .noargs = On } },
 #endif
 #ifdef V_AXIS
-    { "HV", home_v },
+    { "HV", home_v, { .noargs = On } },
 #endif
 #ifdef W_AXIS
-    { "HW", home_w },
+    { "HW", home_w, { .noargs = On } },
 #endif
     { "HSS", report_current_home_signal_state, { .noargs = On, .allow_blocking = On }, { .str = "report homing switches status" } },
-    { "HELP", output_help, { .allow_blocking = On }, {
+    { "HELP", output_help, { .noargs = On, .allow_blocking = On }, {
         .str = "$HELP - output help topics"
      ASCII_EOL "$HELP <topic> - output help for <topic>"
     } },
@@ -1013,7 +1013,7 @@ PROGMEM static const sys_command_t sys_commands[] = {
     { "SLP", enter_sleep, { .noargs = On }, { .str = "enter sleep mode" } },
     { "TLR", set_tool_reference, { .noargs = On }, { .str = "set tool offset reference" } },
     { "TPW", tool_probe_workpiece, { .noargs = On }, { .str = "probe tool plate" } },
-    { "I", build_info, { .allow_blocking = On }, {
+    { "I", build_info, { .noargs = On, .allow_blocking = On }, {
         .str = "output system information"
 #if !DISABLE_BUILD_INFO_WRITE_COMMAND
      ASCII_EOL "$I=<string> - set build info string"
@@ -1038,11 +1038,11 @@ PROGMEM static const sys_command_t sys_commands[] = {
     { "PORTS", report_uart_ports, { .noargs = On, .allow_blocking = On }, { .str = "enumerate serial (UART) ports" } },
     { "LEV", report_last_signals_event, { .noargs = On, .allow_blocking = On }, { .str = "output last control signal events" } },
     { "LIM", report_current_limit_state, { .noargs = On, .allow_blocking = On }, { .str = "output current limit pins" } },
-    { "SD", report_spindle_data, { .help_fn = On }, { .fn = help_spindle } },
-    { "SR", spindle_reset_data, { .help_fn = On }, { .fn = help_spindle } },
+    { "SD", report_spindle_data, { .noargs = On, .help_fn = On }, { .fn = help_spindle } },
+    { "SR", spindle_reset_data, { .noargs = On, .help_fn = On }, { .fn = help_spindle } },
     { "SDS", report_stepper_status, { .noargs = On, .allow_blocking = On, .help_fn = On }, { .fn = help_steppers } },
     { "REBOOT", reboot_system, { .noargs = On, .allow_blocking = On, .help_fn = On }, { .fn = help_reboot } },
-    { "RTC", rtc_action, { .allow_blocking = On, .help_fn = On }, { .fn = help_rtc } },
+    { "RTC", rtc_action, { .noargs = On, .allow_blocking = On, .help_fn = On }, { .fn = help_rtc } },
     { "DWNGRD", settings_downgrade, { .noargs = On, .allow_blocking = On }, { .str = "toggle setting flags for downgrade" } },
 #ifdef DEBUG
     { "Q", output_memmap, { .noargs = On }, { .str = "output NVS memory allocation" } },
@@ -1175,7 +1175,7 @@ FLASHMEM status_code_t system_execute_line (char *line, stream_write_ptr write)
                 } else if(!base_stream && !cmd->commands[idx].flags.allow_redirect) {
                     retval = Status_AccessDenied;
                     break;
-                } else if(!cmd->commands[idx].flags.noargs || args == NULL) {
+                } else if(args || cmd->commands[idx].flags.noargs) {
                     if((retval = base_stream ? cmd->commands[idx].execute(state_get(), args) : output_to_stream(cmd->commands[idx].execute, state_get(), args, write)) != Status_Unhandled)
                         break;
                 }

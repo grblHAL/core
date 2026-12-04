@@ -637,13 +637,21 @@
 #define NETWORK_MASK            "255.255.255.0"
 #endif
 #ifndef NETWORK_FTP_PORT
+#if FTP_ENABLE_FTPS
+#define NETWORK_FTP_PORT        990
+#else
 #define NETWORK_FTP_PORT        21
+#endif
 #endif
 #ifndef NETWORK_TELNET_PORT
 #define NETWORK_TELNET_PORT     23
 #endif
 #ifndef NETWORK_HTTP_PORT
+#if HTTPD_ENABLE_HTTPS
+#define NETWORK_HTTP_PORT       443
+#else
 #define NETWORK_HTTP_PORT       80
+#endif
 #endif
 #ifndef NETWORK_MODBUS_PORT
 #define NETWORK_MODBUS_PORT     502
@@ -653,9 +661,9 @@
 #endif
 #ifndef NETWORK_WEBSOCKET_PORT
 #if HTTP_ENABLE
-#define NETWORK_WEBSOCKET_PORT  81
+#define NETWORK_WEBSOCKET_PORT  (NETWORK_HTTP_PORT + 1)
 #else
-#define NETWORK_WEBSOCKET_PORT  80
+#define NETWORK_WEBSOCKET_PORT  NETWORK_HTTP_PORT
 #endif
 #endif
 #if SNTP_ENABLE

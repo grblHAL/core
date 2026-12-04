@@ -1,5 +1,25 @@
 ## grblHAL changelog
 
+<a name="202601204">Build 20261204
+
+Core:
+
+* Fixed a number of bugs. Ref. issues [#1068](https://github.com/grblHAL/core/issues/1068), [#1069](https://github.com/grblHAL/core/issues/1069), [#1070](https://github.com/grblHAL/core/issues/1070) and [#1071](https://github.com/grblHAL/core/issues/1071).
+
+Drivers:
+
+* ESP32, iMXRT1062, RP2040, STM32F4xx and STMF4xx: updated to use shared code in networking plugin. Tested TLS with the RP2040 driver, configuration data not yet added so not generally available. If anyone want to try start a discussion and ask for it.
+
+Plugins:
+
+* Networking: moved some code from driver net implementations to shared code. Added initial support for TLS (https, wss and secure ftp, implicit mode).
+
+* Odometer, Plasma, Plugins and SD Card: updated for core bug fix in $-command handler.
+
+* WebUI: improved host filing system handling, added support for [brotli compressed](https://en.wikipedia.org/wiki/Brotli) _index.html_ and updated maintenance page to the latest https/wss compatible version.
+
+---
+
 <a name="202601202">202601202
 
 Plugins:
