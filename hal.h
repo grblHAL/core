@@ -567,7 +567,8 @@ typedef struct {
 /*! \brief Pointer to function for getting the current time.
 \param datetime pointer to a \a timeval struct.
 \\returns \a true if successful.
-*/typedef bool (*rtc_get_time_ptr)(struct timeval *time);
+*/
+typedef bool (*rtc_get_time_ptr)(struct timeval *time);
 
 /*! \brief Pointer to function for setting the current datetime.
 \param datetime pointer to a \a tm struct.

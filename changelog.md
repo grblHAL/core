@@ -1,5 +1,19 @@
 ## grblHAL changelog
 
+<a name="202601208">202601208
+
+Core:
+
+* Added missing comma.
+
+Drivers:
+
+* STM32H7xx: harmonized timers and encoders implementation with F4 driver.
+
+* Simulator: updated with changes from issues [#28](https://github.com/grblHAL/Simulator/issues/28), [#30](https://github.com/grblHAL/Simulator/issues/30), [#31](https://github.com/grblHAL/Simulator/issues/31), [#32](https://github.com/grblHAL/Simulator/issues/32) and [#33](https://github.com/grblHAL/Simulator/issues/33).
+
+---
+
 <a name="202601204">Build 20261204
 
 Core:
