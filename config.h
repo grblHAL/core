@@ -164,6 +164,23 @@ Experimental - verification required. Needs XYZAC axes configured.
 #define RTCP_AC Off
 #endif
 
+/*! \def PENTA_AXIS_HH_BC
+\brief Enable PENTA_AXIS_HH_BC kinematics.
+Experimental - verification required. Needs XYZBC axes configured.
+*/
+#if !defined PENTA_AXIS_HH_BC || defined __DOXYGEN__
+#define PENTA_AXIS_HH_BC Off
+#endif
+
+
+/*! \def PENTA_AXIS_HT_BC
+\brief Enable PENTA_AXIS_HT_BC kinematics.
+Experimental - verification required. Needs XYZBC axes configured.
+*/
+#if !defined PENTA_AXIS_HT_BC || defined __DOXYGEN__
+#define PENTA_AXIS_HT_BC Off
+#endif
+
 /*! \def COREXY
 \brief Enable CoreXY kinematics. Use ONLY with CoreXY machines.
 <br>__IMPORTANT:__ If homing is enabled, you must reconfigure the homing cycle \#defines above to
