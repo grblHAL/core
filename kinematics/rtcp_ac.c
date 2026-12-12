@@ -514,7 +514,7 @@ FLASHMEM static void set_machine_positions (axes_signals_t cycle)
 
 FLASHMEM static bool homing_cycle_validate (axes_signals_t cycle)
 {
-    return true;
+    return cycle;
 }
 
 FLASHMEM static float homing_cycle_get_feedrate (axes_signals_t cycle, float feedrate, homing_mode_t mode)

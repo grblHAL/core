@@ -2072,6 +2072,12 @@ FLASHMEM static bool is_axis_setting_available (const setting_detail_t *setting,
 {
     bool available = false;
 
+#if defined(ASYMMETRIC_GANGING) || defined(ASYMMETRIC_AUTO_SQUARE)
+    if(setting->id == Setting_AxisStepsPerMM)
+        available = offset < N_AXIS;
+    else
+#endif
+
     if(offset < system_n_axis()) switch(setting->id) {
 
         case Setting_AxisAutoSquareOffset:

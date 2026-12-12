@@ -91,7 +91,7 @@ typedef void (*on_override_changed_ptr)(override_changed_t override);
 typedef void (*on_spindle_programmed_ptr)(spindle_ptrs_t *spindle, spindle_state_t state, float rpm, spindle_rpm_mode_t mode);
 typedef void (*on_spindle_at_speed_ptr)(spindle_ptrs_t *spindle, spindle_state_t state);
 typedef void (*on_port_out_ptr)(uint8_t port, io_port_type_t type, float value);
-typedef void (*on_gcode_mode_changed_ptr)(void);
+typedef void (*on_gcode_mode_changed_ptr)(stream_write_ptr stream_write);
 typedef void (*on_wco_changed_ptr)(void);
 typedef void (*on_wco_saved_ptr)(coord_system_id_t id, coord_system_data_t *data);
 typedef status_code_t (*on_program_paused_ptr)(program_flow_t program_flow, bool check_mode);

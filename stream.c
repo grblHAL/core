@@ -621,17 +621,16 @@ FLASHMEM static void mpg_auto_report (void *data)
 {
     if(settings.mpg_report_interval) {
         task_add_delayed(mpg_auto_report, NULL, settings.mpg_report_interval);
-
-    report_realtime_status(mpg.stream.write, &mpg.stream.report);
+        report_realtime_status(mpg.stream.write, &mpg.stream.report);
     }
 }
 
-FLASHMEM static void mpg_gcode_mode_changed (void)
+FLASHMEM static void mpg_gcode_mode_changed (stream_write_ptr stream_write)
 {
     if(mpg.on_gcode_mode_changed)
-        mpg.on_gcode_mode_changed();
+        mpg.on_gcode_mode_changed(stream_write);
 
-    if(!hal.stream.state.is_mpg)
+    if(stream_write != mpg.stream.write)
         report_gcode_modes(mpg.stream.write);
 }
 
@@ -675,6 +674,11 @@ static void stream_mpg_write (void *cmd)
     }
 }
 
+void stream_mpg_rt_command (uint8_t c)
+{
+    task_add_immediate(stream_mpg_write, (void *)((uintptr_t)c));
+}
+
 ISR_CODE bool ISR_FUNC(stream_mpg_check_enable)(uint8_t c)
 {
     switch(c) {
@@ -688,7 +692,7 @@ ISR_CODE bool ISR_FUNC(stream_mpg_check_enable)(uint8_t c)
         case CMD_STATUS_REPORT_LEGACY:
         case CMD_STATUS_REPORT_ALL:
             if(mpg.flags.is_mpg_tx)
-                task_add_immediate(stream_mpg_write, (void *)((uintptr_t)c));
+            	stream_mpg_rt_command(c);
             break;
 
         default:
@@ -709,7 +713,7 @@ ISR_CODE bool ISR_FUNC(stream_mpg_check_enable)(uint8_t c)
                     else if(mpg.rx_buf->eol) {
                         mpg.rx_buf->head = 0;
                         strcpy(mpg.rx_buf->input, (char *)mpg.rx_buf->data);
-                        task_add_immediate(stream_mpg_write, (void *)((uintptr_t)ASCII_LF));
+                        stream_mpg_rt_command(ASCII_LF);
                     }
                 }
 #endif

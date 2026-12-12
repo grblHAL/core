@@ -878,20 +878,19 @@ FLASHMEM status_code_t mc_homing_cycle (axes_signals_t cycle)
 
             uint_fast8_t idx = N_AXIS;
 
-            if (!home_all) { // Perform homing cycle based on mask.
-                if(!kinematics.homing_cycle_validate(cycle)) {
+            if(!home_all) { // Perform homing cycle based on mask.
+                if(!(cycle = kinematics.homing_cycle_validate(cycle)).mask) {
                     system_set_exec_alarm(Alarm_HomingFail);
                     return Status_Unhandled;
                 }
             } else do {
                 if(settings.homing.cycle[--idx].mask) {
-                    if(!kinematics.homing_cycle_validate(settings.homing.cycle[idx])) {
+                    if(!kinematics.homing_cycle_validate(settings.homing.cycle[idx]).mask) {
                         system_set_exec_alarm(Alarm_HomingFail);
                         return Status_Unhandled;
                     }
                 }
             } while(idx);
-
         }
 #endif
 
@@ -912,7 +911,7 @@ FLASHMEM status_code_t mc_homing_cycle (axes_signals_t cycle)
         // ---------------------------------------------------------------------------
         // Perform homing routine. NOTE: Special motion case. Only system reset works.
 
-        if (!home_all) // Perform homing cycle based on mask.
+        if(!home_all) // Perform homing cycle based on mask.
             homed_status = limits_go_home(cycle);
         else {
 
@@ -922,7 +921,12 @@ FLASHMEM status_code_t mc_homing_cycle (axes_signals_t cycle)
 
             do {
                 if(settings.homing.cycle[idx].mask) {
-                    cycle.mask = settings.homing.cycle[idx].mask;
+#ifdef KINEMATICS_API
+                    if(kinematics.homing_cycle_validate)
+                        cycle = kinematics.homing_cycle_validate(settings.homing.cycle[idx]);
+                    else
+#endif
+                    cycle = settings.homing.cycle[idx];
                     if((homed_status = limits_go_home(cycle)) != Status_OK)
                         break;
                 }

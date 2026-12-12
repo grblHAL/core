@@ -115,11 +115,6 @@ void ISR_CODE ISR_FUNC(onStepperPulse) (stepper_t *stepper)
     pulse_start(stepper);
 }
 
-static bool homing_cycle_validate (axes_signals_t cycle)
-{
-    return !(cycle.bits & PRIMARY_AXIS_BIT) || ((cycle.bits & PRIMARY_AXIS_BIT) && (cycle.bits & GANGED_AXIS_BIT));
-}
-
 static axes_signals_t onGetGangedAxes (bool auto_squared)
 {
     axes_signals_t axes = {0};
@@ -143,11 +138,6 @@ static limit_signals_t onGetLimitsState (void)
     return limits;
 }
 
-static bool homing_cycle_validate (axes_signals_t cycle)
-{
-    return true;
-}
-
 static axes_signals_t onGetGangedAxes (bool auto_squared)
 {
     axes_signals_t axes = {0};
@@ -163,6 +153,14 @@ static axes_signals_t onGetGangedAxes (bool auto_squared)
 
 
 #endif // ASYMMETRIC_AUTO_SQUARE
+
+static axes_signals_t homing_cycle_validate (axes_signals_t cycle)
+{
+    if(cycle.bits & (PRIMARY_AXIS_BIT|GANGED_AXIS_BIT))
+        cycle.bits |= (PRIMARY_AXIS_BIT|GANGED_AXIS_BIT);
+
+    return cycle;
+}
 
 static coord_data_t *convert_array_steps_to_mpos (coord_data_t *position, mpos_t *steps)
 {
@@ -251,7 +249,7 @@ static void onSettingsChanged (settings_t *settings, settings_changed_flags_t ch
         if(settings->homing.cycle[--idx].bits & PRIMARY_AXIS_BIT)
             settings->homing.cycle[idx].bits |= GANGED_AXIS_BIT;
         else if(settings->homing.cycle[idx].bits & GANGED_AXIS_BIT)
-            settings->homing.cycle[idx].bits &= GANGED_AXIS_BIT;
+            settings->homing.cycle[idx].bits &= ~GANGED_AXIS_BIT;
     } while(idx);
 
     if(settings->steppers.enable_invert.bits & PRIMARY_AXIS_BIT)

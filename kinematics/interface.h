@@ -30,7 +30,7 @@ typedef coord_data_t *(*segment_line_ptr) (coord_data_t *target, coord_data_t *p
 typedef uint_fast8_t (*limits_get_axis_mask_ptr)(uint_fast8_t idx);
 typedef void (*limits_set_target_pos_ptr)(uint_fast8_t idx);
 typedef void (*limits_set_machine_positions_ptr)(axes_signals_t cycle);
-typedef bool (*homing_cycle_validate_ptr)(axes_signals_t cycle);
+typedef axes_signals_t (*homing_cycle_validate_ptr)(axes_signals_t cycle);
 typedef float (*homing_cycle_get_feedrate_ptr)(axes_signals_t axes, float rate, homing_mode_t mode);
 
 typedef struct {
@@ -40,7 +40,7 @@ typedef struct {
     limits_get_axis_mask_ptr limits_get_axis_mask;
     limits_set_target_pos_ptr limits_set_target_pos;
     limits_set_machine_positions_ptr limits_set_machine_positions;
-    homing_cycle_validate_ptr homing_cycle_validate;
+    homing_cycle_validate_ptr homing_cycle_validate; // optional
     homing_cycle_get_feedrate_ptr homing_cycle_get_feedrate;
 } kinematics_t;
 

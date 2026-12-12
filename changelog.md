@@ -1,6 +1,28 @@
 ## grblHAL changelog
 
-<a name="202601208">202601208
+<a name="20261212">20261212
+
+Core:
+
+* Fix for alarm on homing asymmetric ganged axis with single axis command.
+
+* Improved [extended](#20261015) (IJK) reporting of probe status.
+
+* For programmers: changed signature of kinematics `homing_cycle_validate()` call, return `0` on failure and cycle mask on success.
+
+Drivers:
+
+* STM32F4xx: fixed IRQ handling for some timers.
+
+* Simulator: "wired" main IRQ enable/disable handlers. Ref. issue [#28](https://github.com/grblHAL/Simulator/issues/28).
+
+Plugins:
+
+* Plasma: defer push message output until client is connected.
+
+---
+
+<a name="20261208">20261208
 
 Core:
 
@@ -14,7 +36,7 @@ Drivers:
 
 ---
 
-<a name="202601204">Build 20261204
+<a name="20261204">Build 20261204
 
 Core:
 
@@ -34,7 +56,7 @@ Plugins:
 
 ---
 
-<a name="202601202">202601202
+<a name="20261202">20261202
 
 Plugins:
 
@@ -47,7 +69,7 @@ non-laser spindle by checking the `$9` or `$709` option _Disable laser capabilit
 
 --
 
-<a name="202601129">Build 20261129
+<a name="20261129">Build 20261129
 
 Core:
 
@@ -69,7 +91,7 @@ Core:
 
 ---
 
-<a name="202601127">Build 20261127
+<a name="20261127">Build 20261127
 
 Core:
 
@@ -88,7 +110,7 @@ Plugins:
 
 ---
 
-<a name="202601123">Build 20261123
+<a name="20261123">Build 20261123
 
 Core:
 
@@ -102,7 +124,7 @@ Plugins:
 
 ---
 
-<a name="202601117">Build 20261117
+<a name="20261117">Build 20261117
 
 Core:
 
@@ -110,7 +132,7 @@ Core:
 
 ---
 
-<a name="202601114">20261114
+<a name="20261114">20261114
 
 Core:
 
@@ -126,7 +148,7 @@ Plugins:
 
 ---
 
-<a name="202601112">Build 20261112
+<a name="20261112">Build 20261112
 
 Core:
 
@@ -150,7 +172,7 @@ Plugins:
 
 ---
 
-<a name="202601107">Build 20261107
+<a name="20261107">Build 20261107
 
 Core:
 
@@ -170,7 +192,7 @@ Plugins:
 
 ---
 
-<a name="202601102">Build 20261102
+<a name="20261102">Build 20261102
 
 Core:
 
@@ -184,7 +206,7 @@ Plugins:
 
 ---
 
-<a name="202601029">Build 20261029
+<a name="20261029">Build 20261029
 
 Core:
 
@@ -227,7 +249,7 @@ The latest edge version of ioSender has gotten a new tab for material handling f
 
 ---
 
-<a name="202601015">Build 20261015
+<a name="20261015">Build 20261015
 
 Core:
 
@@ -257,7 +279,7 @@ Drivers:
 
 ---
 
-<a name="202601008">Build 20261008
+<a name="20261008">Build 20261008
 
 Core, for programmers:
 
@@ -291,7 +313,7 @@ Plugins:
 
 ---
 
-<a name="202601004">Build 20261004
+<a name="20261004">Build 20261004
 
 Core:
 

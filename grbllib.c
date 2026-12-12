@@ -503,8 +503,12 @@ FLASHMEM int grbl_enter (void)
         if(!settings.flags.no_unlock_after_estop && state_get() == STATE_ESTOP)
             state_set(STATE_ALARM);
 
-        if(hal.driver_cap.mpg_mode)
-            protocol_enqueue_realtime_command(sys.mpg_mode ? CMD_STATUS_REPORT_ALL : CMD_STATUS_REPORT);
+        if(hal.driver_cap.mpg_mode) {
+        	if(hal.stream.is_connected())
+        		protocol_enqueue_realtime_command(sys.mpg_mode ? CMD_STATUS_REPORT_ALL : CMD_STATUS_REPORT);
+        	else
+        		stream_mpg_rt_command(sys.mpg_mode ? CMD_STATUS_REPORT_ALL : CMD_STATUS_REPORT);
+        }
 
         if(tasks.on_reset)
             system_set_exec_state_flag(EXEC_RT_COMMAND);  // execute any reset tasks

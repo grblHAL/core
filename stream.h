@@ -159,6 +159,7 @@ typedef enum {
     Report_ProbeId = (1 << 18),
     Report_DistanceToGo = (1 << 19),
     Report_ProbeProtect = (1 << 20),
+    Report_GcState = (1 << 27),
     Report_ForceWCO = (1 << 29),
     Report_CycleStart = (1 << 30),
     Report_All = 0x801FFFFF
@@ -188,7 +189,8 @@ typedef union {
                  probe_id       :1, //!< Probe changed.
                  distance_to_go :1, //!< Distance to go.
                  probe_protect  :1, //!< Probe protection state changed.
-                 unassigned     :7, //
+                 unassigned     :6, //
+				 gc_state       :1, //!< GC state changed pending.
                  extended       :1, //!< 0x80 request
                  force_wco      :1, //!< Add work coordinates (due to WCO changed during motion).
                  cycle_start    :1, //!< Cycle start signal triggered. __NOTE:__ do __NOT__ add to Report_All enum above!
@@ -498,6 +500,8 @@ bool stream_mpg_enable (bool on);
 void stream_mpg_set_mode (void *data);
 
 bool stream_mpg_check_enable (uint8_t c);
+
+void stream_mpg_rt_command (uint8_t c);
 
 bool stream_buffer_all (uint8_t c);
 

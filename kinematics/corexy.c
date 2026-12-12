@@ -222,9 +222,9 @@ static coord_data_t *kinematics_segment_line (coord_data_t *target, coord_data_t
     return iterations-- == 0 ? NULL : &trsf;
 }
 
-static bool homing_cycle_validate (axes_signals_t cycle)
+static axes_signals_t homing_cycle_validate (axes_signals_t cycle)
 {
-    return (cycle.mask & (X_AXIS_BIT|Y_AXIS_BIT)) == 0 || cycle.mask < 3;
+    return (cycle.mask & (X_AXIS_BIT|Y_AXIS_BIT)) == 0 || cycle.mask < 3 ? cycle : (axes_signals_t){0};
 }
 
 static float homing_cycle_get_feedrate (axes_signals_t cycle, float feedrate, homing_mode_t mode)

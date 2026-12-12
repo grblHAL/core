@@ -1244,7 +1244,6 @@ void report_realtime_status (stream_write_ptr stream_write, status_report_tracki
     static bool probing = false;
 
     uint_fast8_t idx;
-    bool gcode_mode_changed = false;
     float print_position[N_AXIS], wco[N_AXIS], dist_remaining[N_AXIS];
     report_tracking_flags_t delayed_report = {0};
     probe_state_t probe_state = {
@@ -1413,6 +1412,7 @@ void report_realtime_status (stream_write_ptr stream_write, status_report_tracki
             .single_block = On
         };
 
+        probe_states_t probe_states;
         axes_signals_t lim_pin_state = limit_signals_merge(hal.limits.get_state());
         control_signals_t ctrl_pin_state = hal.control.get_state();
 
@@ -1428,38 +1428,61 @@ void report_realtime_status (stream_write_ptr stream_write, status_report_tracki
                 ctrl_pin_state.single_block = sys.flags.single_block;
         }
 
-        if((lim_pin_state.value && !ctrl_pin_state.limits_override) || ctrl_pin_state.value) {
+        union {
+            uint8_t add;
+            struct {
+                uint8_t limits             :1,
+                        ctrl               :1,
+                        probes             :1,
+                        probe_changed      :1,
+                        toolsetter_changed :1,
+                        probe2_changed     :1;
+            };
+        } signals = {
+            .limits = !!lim_pin_state.bits && !ctrl_pin_state.limits_override,
+            .ctrl = !!ctrl_pin_state.bits,
+            .probes = report->flags.all || (report->flags.extended && report->probe_states.aquired)
+        };
+
+        if(signals.probes) {
+
+            probe_states = probes_get_state();
+
+            if((signals.probes = report->flags.all ? probe_states.aquired : probe_states.flags != report->probe_states.flags) && report->flags.extended) {
+                signals.probe_changed = probe_states.probe_triggered != report->probe_states.probe_triggered;
+                signals.toolsetter_changed = probe_states.toolsetter_triggered != report->probe_states.toolsetter_triggered;
+                signals.probe2_changed = probe_states.probe2_triggered != report->probe_states.probe2_triggered;
+            }
+
+            report->probe_states.flags = probe_states.flags;
+        }
+
+        if(signals.add) {
 
             char *append = &buf[4];
 
             strcpy(buf, "|Pn:");
 
-            if(lim_pin_state.value && !ctrl_pin_state.limits_override)
+            if(signals.limits)
                 append = axis_signals_tostring(append, lim_pin_state);
 
-            if(ctrl_pin_state.value)
+            if(signals.ctrl)
                 append = control_signals_tostring(append, ctrl_pin_state);
 
-            if(report->flags.all || (report->flags.extended && report->probe_states.aquired)) {
+            if(signals.probes) {
 
-                probe_states_t probe_states = probes_get_state();
-
-                if(report->flags.all ? probe_states.aquired : probe_states.flags != report->probe_states.flags) {
-                    if(probe_states.probe_triggered)
-                        *append++ = 'I';
-                    else if(report->flags.extended && probe_states.probe_triggered != report->probe_states.probe_triggered)
-                        *append++ = 'i';
-                    if(probe_states.toolsetter_triggered)
-                        *append++ = 'J';
-                    else if(report->flags.extended && probe_states.toolsetter_triggered != report->probe_states.toolsetter_triggered)
-                        *append++ = 'j';
-                    if(probe_states.probe2_triggered)
-                        *append++ = 'K';
-                    else if(report->flags.extended && probe_states.probe2_triggered != report->probe_states.probe2_triggered)
-                        *append++ = 'k';
-                }
-
-                report->probe_states.flags = probe_states.flags;
+                if(probe_states.probe_triggered)
+                    *append++ = 'I';
+                else if(signals.probe_changed)
+                    *append++ = 'i';
+                if(probe_states.toolsetter_triggered)
+                    *append++ = 'J';
+                else if(signals.toolsetter_changed)
+                    *append++ = 'j';
+                if(probe_states.probe2_triggered)
+                    *append++ = 'K';
+                else if(signals.probe2_changed)
+                    *append++ = 'k';
             }
 
             *append = '\0';
@@ -1631,11 +1654,11 @@ void report_realtime_status (stream_write_ptr stream_write, status_report_tracki
         spindle_t *spindle = gc_spindle_get(0);
         motion_mode_t new_mode = st_get_motion_mode();
 
-        gcode_mode_changed = feed_rate != gc_state.feed_rate ||
-                              spindle_rpm != spindle->rpm ||
-                               tool_id != gc_state.tool->tool_id ||
-                                motion_mode != new_mode ||
-                                 g66_active != !!gc_state.g66_args;
+        bool gcode_mode_changed = feed_rate != gc_state.feed_rate ||
+                                   spindle_rpm != spindle->rpm ||
+                                    tool_id != gc_state.tool->tool_id ||
+                                     motion_mode != new_mode ||
+                                      g66_active != !!gc_state.g66_args;
 
         if(gcode_mode_changed) {
             feed_rate = gc_state.feed_rate;
@@ -1650,24 +1673,26 @@ void report_realtime_status (stream_write_ptr stream_write, status_report_tracki
             gcode_mode_changed = true;
         }
 
+        if(gcode_mode_changed)
+        	report_add_realtime(Report_GcState);
+
         if(report->flags.tool_offset)
             system_set_exec_state_flag(EXEC_TLO_REPORT);
     }
 
     stream_write(">" ASCII_EOL);
 
+    if(hal.stream.report.flags.gc_state && grbl.on_gcode_mode_changed)
+    	grbl.on_gcode_mode_changed(stream_write);
+
     if(stream_write == hal.stream.write_all) {
+        if(hal.stream.report.flags.gc_state)
+            system_set_exec_state_flag(EXEC_GCODE_REPORT);
         report_add_realtime(Report_ClearAll);
         if(delayed_report.wco)
             report_add_realtime(Report_WCO); // Set to report on next request
     } else
         report->flags.value = delayed_report.value;
-
-    if(gcode_mode_changed) {
-        system_set_exec_state_flag(EXEC_GCODE_REPORT);
-        if(grbl.on_gcode_mode_changed)
-            grbl.on_gcode_mode_changed();
-    }
 }
 
 static void report_bitfield (const char *format, bool bitmap)
