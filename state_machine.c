@@ -99,7 +99,7 @@ FLASHMEM static void state_restore_conditions (restore_condition_t *condition)
         } while(spindle_num);
 
         // Block if safety door re-opened during prior restore actions.
-        if(gc_state.modal.coolant.value != hal.coolant.get_state().value) {
+        if(!park.flags.restart && gc_state.modal.coolant.value != hal.coolant.get_state().value) {
             // NOTE: Laser mode will honor this delay. An exhaust system is often controlled by this signal.
             coolant_restore(condition->coolant, (uint16_t)(settings.safety_door.coolant_on_delay * 1000.0f));
             gc_coolant(condition->coolant);
@@ -663,7 +663,7 @@ FLASHMEM static void state_await_resume (uint_fast16_t rt_exec)
                 break;
 
             case STATE_SAFETY_DOOR:
-                if (park.flags.restart || !hal.control.get_state().safety_door_ajar) {
+                if (!hal.control.get_state().safety_door_ajar) {
 
                     bool await_motion = false;
                     stateHandler = state_restore;
