@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <math.h>
+
 #if REAL_IS_DOUBLE
 
 typedef double real_t;
@@ -47,7 +49,11 @@ typedef double real_t;
 
 typedef float real_t;
 
-#define powr(a, b) powf(a, b)
+static inline real_t powr(real_t a, real_t b)
+{
+    return powf(a, b);
+}
+
 #define sqrtr(a) sqrtf(a)
 #define fabsr(a) fabsf(a)
 #define sinr(a) sinf(a)

@@ -42,7 +42,7 @@
 #else
 #define GRBL_VERSION "1.1f"
 #endif
-#define GRBL_BUILD 20261212
+#define GRBL_BUILD 20261215
 
 #define GRBL_URL "https://github.com/grblHAL"
 

@@ -1,5 +1,26 @@
 ## grblHAL changelog
 
+<a name="20261215">20261215
+
+Core:
+
+* Wait for planner buffer empty before executing M70 - M73. Ref. issue [#1079](https://github.com/grblHAL/core/issues/1079).
+
+* CAN: added support for remote frames and transmission of more than one message per tick (1ms). Ref. discussions [#1074](https://github.com/grblHAL/core/discussions/1074) and [#1076](https://github.com/grblHAL/core/discussions/1076).
+
+Plugins:
+
+* STM32F4xx: added option via symbols/macros for selecting which master clock to use for NUCLEO-64 boards. Default has been changed to the 8MHz clock provided by the attached ST-LINK MCU for STM32 CubdeIDE and Web Builder builds. The symbol `NUCLEO_64_HSECLK` is used to select the clock source: `0` - internal 16MHz oscillator, `1` - the 8MHz clock provided by the ST-LINK MCU and > `1` the clock derived from an optional external crystal (X3).
+> [!NOTE]
+> The default crystal/external clock frequency is 8MHz,if X3 is used and differs from that the symbol `HSE_VALUE` has to be modified to match.  
+> Refer to the board manual for more information.
+
+* STM32F4xx, STM32F7xx: added support for remote CAN frames. Ref. discussion [#1076](https://github.com/grblHAL/core/discussions/1076).
+
+* Keypad, I2C display: fix for regression introduced by PR [#25](https://github.com/grblHAL/Plugin_keypad/pull/25). Ref. core issue [#1078](https://github.com/grblHAL/core/issues/1078).
+
+---
+
 <a name="20261212">20261212
 
 Core:

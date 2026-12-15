@@ -5,7 +5,7 @@
   Part of grblHAL
 
   Copyright (c) 2022 Jon Escombe
-  Copyright (c) 2024-2025 Terje Io
+  Copyright (c) 2024-2026 Terje Io
 
   grblHAL is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -108,12 +108,10 @@ ISR_CODE static bool ISR_FUNC(canbus_queue_rx)(canbus_message_t message, can_rx_
 // called every 1 ms
 static void canbus_poll (void *data)
 {
-    /* if have TX data, sends one message per iteration.. */
-    if(tx_buffer.head != tx_buffer.tail && can_put(tx_buffer.tx[tx_buffer.tail].message, tx_buffer.tx[tx_buffer.tail].ext_id))
+    while(tx_buffer.head != tx_buffer.tail && can_put(tx_buffer.tx[tx_buffer.tail].message, tx_buffer.tx[tx_buffer.tail].ext_id))
         tx_buffer.tail = (tx_buffer.tail + 1) % CANBUS_BUFFER_LEN;
 
-    /* if have RX data, process one message per iteration.. */
-    if(rx_buffer.head != rx_buffer.tail) {
+    while(rx_buffer.head != rx_buffer.tail) {
         if(rx_buffer.rx[rx_buffer.tail].callback)
             rx_buffer.rx[rx_buffer.tail].callback(rx_buffer.rx[rx_buffer.tail].message);
         rx_buffer.tail = (rx_buffer.tail + 1) % CANBUS_BUFFER_LEN;

@@ -4413,7 +4413,7 @@ status_code_t gc_execute_block (char *block)
         gc_state.spindle = sspindle; // for now
 
     // [7.1 Modal state actions ]:
-    switch(gc_block.state_action) {
+    if(gc_block.state_action && protocol_buffer_synchronize()) switch(gc_block.state_action) {
 
         case ModalState_Save:
         case ModalState_SaveAutoRestore:;
