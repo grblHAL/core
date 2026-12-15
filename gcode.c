@@ -422,8 +422,10 @@ float gc_get_accel_factor (uint8_t profile)
 FLASHMEM static parameter_words_t macro_arguments_push (gc_values_t *values, parameter_words_t words, gc_values_t *target)
 {
     // NOTE: this array has to match the parameter_words_t order!
+    // NO_ARG marks words that are not passed: 0 cannot, it is the offset of d (first field of gc_values_t).
+    #define NO_ARG 0xFF
     PROGMEM static const uint8_t offset[] = {
-       0, // $
+       NO_ARG, // $
 #ifdef A_AXIS
        offsetof(gc_values_t, xyz[A_AXIS]),
 #else
@@ -445,13 +447,13 @@ FLASHMEM static parameter_words_t macro_arguments_push (gc_values_t *values, par
        offsetof(gc_values_t, d),
        offsetof(gc_values_t, e),
        offsetof(gc_values_t, f),
-       0, // G
+       NO_ARG, // G
        offsetof(gc_values_t, h),
-       0, // L
+       NO_ARG, // L
        offsetof(gc_values_t, m),
-       0, // N
-       0, // O
-       0, // P
+       NO_ARG, // N
+       NO_ARG, // O
+       NO_ARG, // P
        offsetof(gc_values_t, q),
        offsetof(gc_values_t, r),
        offsetof(gc_values_t, s),
@@ -482,7 +484,7 @@ FLASHMEM static parameter_words_t macro_arguments_push (gc_values_t *values, par
     words.mask >>= 1; // Skip $-word value
 
     while(words.mask) {
-        if((words.mask & 1) && offset[idx]) {
+        if((words.mask & 1) && offset[idx] != NO_ARG) {
             g65_words.value |= (1UL << idx);
             if(target)
                 *(float *)((uint8_t *)target + offset[idx]) = *(float *)((uint8_t *)values + offset[idx]);
@@ -494,6 +496,7 @@ FLASHMEM static parameter_words_t macro_arguments_push (gc_values_t *values, par
     }
 
     return g65_words;
+    #undef NO_ARG
 }
 
 FLASHMEM static modal_restore_actions_t *get_state_restore_commands (gc_modal_t *modal, gc_modal_snapshot_t *snapshot)
