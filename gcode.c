@@ -828,6 +828,8 @@ FLASHMEM void gc_init (bool stop)
     gc_state.modal.override_ctrl = sys.override.control;    // Load default override status
     gc_state.spindle = &gc_state.modal.spindle[0];
     gc_state.modal.spindle[0].hal = spindle_get(-1);
+    if(gc_state.modal.spindle[0].hal)                       // Sync spindle override status
+        gc_state.modal.spindle[0].hal->param->option.override_disable = bit_istrue(gc_state.modal.override_ctrl.spindle_rpm_disable, bit(0));
 
 //    if(settings.flags.lathe_mode)
 //        gc_state.modal.plane_select = PlaneSelect_ZX;
