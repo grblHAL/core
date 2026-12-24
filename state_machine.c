@@ -449,8 +449,14 @@ static void state_cycle (uint_fast16_t rt_exec)
     if ((rt_exec & EXEC_TOOL_CHANGE))
         hal.stream.suspend_read(true); // Block reading from input stream until tool change state is acknowledged
 
-    if (rt_exec & EXEC_CYCLE_COMPLETE)
-        state_set(gc_state.flags.tool_change ? STATE_TOOL_CHANGE : STATE_IDLE);
+    if (rt_exec & EXEC_CYCLE_COMPLETE) {
+        // The segment buffer may have been refilled after the stepper ISR ran out of segments and
+        // stopped. The planner block(s) they belong to can be gone by now: finish them first.
+        if(st_segments_pending())
+            st_wake_up();
+        else
+            state_set(gc_state.flags.tool_change ? STATE_TOOL_CHANGE : STATE_IDLE);
+    }
 
     if (rt_exec & (EXEC_MOTION_CANCEL|EXEC_MOTION_CANCEL_FAST)) {
         st_update_plan_block_parameters(!!(rt_exec & EXEC_MOTION_CANCEL_FAST));  // Notify stepper module to recompute for hold deceleration.
