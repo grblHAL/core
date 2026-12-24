@@ -297,6 +297,12 @@ bool st_is_stepping (void)
     return stepping && st.exec_block;
 }
 
+// Returns true if prepared segments are waiting to be executed.
+bool st_segments_pending (void)
+{
+    return segment_buffer.tail != segment_buffer.head;
+}
+
 #if SPINDLE_SYNC_ENABLE
 
 typedef struct {

@@ -136,6 +136,9 @@ void st_go_idle (void);
 // Returns true if motion is ongoing
 bool st_is_stepping (void);
 
+// Returns true if prepared segments are waiting to be executed.
+bool st_segments_pending (void);
+
 // Reset the stepper subsystem variables
 void st_reset (void);
 
