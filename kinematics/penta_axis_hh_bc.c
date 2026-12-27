@@ -101,10 +101,6 @@ static void rtcp_disable (void) //disables RTCP
 static coord_data_t *rtcp_inverse (coord_data_t *target, coord_data_t *position) //inverse kinematics transform any target point in the g_code into the RTCP-csys
 {
 
-    const float x_trans = position->x - gc_state.modal.tool_length_offset[X_AXIS];
-    const float y_trans = position->y - gc_state.modal.tool_length_offset[Y_AXIS];
-    const float z_trans = position->z;
-
     const float B = deg2rad(position->b);
     const float C = deg2rad(position->c);
 
@@ -115,9 +111,9 @@ static coord_data_t *rtcp_inverse (coord_data_t *target, coord_data_t *position)
 
     const float pivot_length = kinematics_settings.b_vector.z + gc_state.modal.tool_length_offset[Z_AXIS];
 
-    target->x = x_trans - sinC * kinematics_settings.c_vector.y + cosC * sinB * pivot_length;
-    target->y = y_trans + (cosC - 1) * kinematics_settings.c_vector.y + sinC * sinB * pivot_length;
-    target->z = z_trans + (cosB - 1) * pivot_length;
+    target->x = position->x - sinC * kinematics_settings.c_vector.y + cosC * sinB * pivot_length;
+    target->y = position->y + (cosC - 1) * kinematics_settings.c_vector.y + sinC * sinB * pivot_length;
+    target->z = position->z + (cosB - 1) * pivot_length;
     target->b = position->b;
     target->c = position->c;
 
@@ -130,27 +126,20 @@ static coord_data_t *rtcp_inverse (coord_data_t *target, coord_data_t *position)
 
 static coord_data_t *rtcp_forward (coord_data_t *target, coord_data_t *position) //calculates any machine position to RTCP-csys
 {
-    const float x_trans = position->x - gc_state.modal.tool_length_offset[X_AXIS];
-    const float y_trans = position->y - gc_state.modal.tool_length_offset[Y_AXIS];
-    const float z_trans = position->z;
 
     const float B = deg2rad(position->b);
     const float C = deg2rad(position->c);
 
-    const float cosB = cosf(B);
-    const float sinB = sinf(B);
     const float cosC = cosf(C);
     const float sinC = sinf(C);
+    const float cosB = cosf(B);
+    const float sinB = sinf(B);
 
     const float pivot_length = kinematics_settings.b_vector.z + gc_state.modal.tool_length_offset[Z_AXIS];
 
-    const float rx = pivot_length * sinf(deg2rad(180.0f - position->b)) * cosC;
-    const float ry = pivot_length * sinf(deg2rad(180.0f - position->b)) * sinC;
-    const float rz = - pivot_length * cosf(deg2rad(180.0f - position->b));
-
-    target->x = position->x + rx;
-    target->y = position->y + ry;
-    target->z = position->z + pivot_length + rz;
+    target->x = position->x + sinC * kinematics_settings.c_vector.y - cosC * sinB * pivot_length;
+    target->y = position->y - (cosC - 1) * kinematics_settings.c_vector.y - sinC * sinB * pivot_length;
+    target->z = position->z - (cosB - 1) * pivot_length;
     target->b = position->b;
     target->c = position->c;
 
@@ -180,9 +169,6 @@ coord_data_t *calc_pos_in_rtcp (coord_data_t *position, mpos_t *steps)
 
 static void rtcp_measure(void)
 {
-    const float pos_x = sys.position[X_AXIS] / settings.axis[X_AXIS].steps_per_mm;
-    const float pos_y = sys.position[Y_AXIS] / settings.axis[Y_AXIS].steps_per_mm;
-    const float pos_z = sys.position[Z_AXIS] / settings.axis[Z_AXIS].steps_per_mm;
     const float b_deg = sys.position[B_AXIS] / settings.axis[B_AXIS].steps_per_mm;
     const float c_deg = sys.position[C_AXIS] / settings.axis[C_AXIS].steps_per_mm;
 
@@ -200,13 +186,10 @@ static void rtcp_measure(void)
 
     const float pivot_length = kinematics_settings.b_vector.z + gc_state.modal.tool_length_offset[Z_AXIS];
 
-    const float rx = pivot_length * sinf(deg2rad(180.0f - b_deg)) * cosC;
-    const float ry = pivot_length * sinf(deg2rad(180.0f - b_deg)) * sinC;
-    const float rz = - pivot_length * cosf(deg2rad(180.0f - b_deg));
 
-    c_to_active_csys.x = pos_x + rx;
-    c_to_active_csys.y = pos_y + ry;
-    c_to_active_csys.z = pos_z + pivot_length + rz;
+    c_to_active_csys.x = x_trans + sinC * kinematics_settings.c_vector.y - cosC * sinB * pivot_length;
+    c_to_active_csys.y = y_trans - (cosC - 1) * kinematics_settings.c_vector.y - sinC * sinB * pivot_length;
+    c_to_active_csys.z = z_trans - (cosB - 1) * pivot_length;
 
     char buf[128];
     snprintf(buf, sizeof(buf),

@@ -113,8 +113,8 @@ static coord_data_t *rtcp_inverse (coord_data_t *target, coord_data_t *position)
     const float xytheta = atan2f(y_trans, x_trans) - C;
 
     target->x = xyr * cos(xytheta) + xb, x_trans + xb;
-    target->y = xyr * sin(xytheta), y_trans;
-    target->z = z_trans + zb;
+    target->y = xyr * sin(xytheta);
+    target->z = position->z + zb - pivot_length;
     target->b = position->b;
     target->c = position->c;
 
@@ -145,11 +145,14 @@ static coord_data_t *rtcp_forward (coord_data_t *target, coord_data_t *position)
     const float zb = pivot_length * cosB;
     const float xb = pivot_length * sinB;
 
+    const double mx = position->x + xb;
+    const double my = position->y;
+
     // C correction
     const float xyr = hypot_f(position->x, position->y);
-    const float xytheta = atan2f(position->y, position->x) + C;
+    const float xytheta = atan2f(position->y, mx) + C;
 
-    target->x = xyr * cos(xytheta) - xb;
+    target->x = xyr * cos(xytheta);
     target->y = xyr * sin(xytheta);
     target->z = position->z - zb + pivot_lengt;
     target->b = position->b;
