@@ -1,6 +1,41 @@
 ## grblHAL changelog
 
-<a name="20261215">20261215
+<a name="20261229">Build 20261229
+
+Core:
+
+* Raise alarm on travel distance change for homed axes when homing is required. Ref. issue [#1088](https://github.com/grblHAL/core/issues/1088).
+
+* Fixed regression in experimental RTCP AC kinematics code. Ref. issue [#1089](https://github.com/grblHAL/core/issues/1089).
+
+* Fixes for issues caused by bad gcode and raised in issue [#10867](https://github.com/grblHAL/core/issues/1087).
+
+* Fixed restore spindle override enable state on reset. Ref issue [#1082](https://github.com/grblHAL/core/pull/1082), based on PR [#1083](https://github.com/grblHAL/core/pull/1083).
+
+* Fix for D word not passed to G65/G66 macros. Ref issue [#1080](https://github.com/grblHAL/core/pull/1080) and PR [#1081](https://github.com/grblHAL/core/pull/1081).
+
+* Fix for safety door - spindle does not restart after resume. Ref. STM32F303 issue [#6](https://github.com/grblHAL/STM32F3xx/issues/6#issuecomment-7890770738).
+
+* Improved backlash compensation. Ref. issue [#992](https://github.com/grblHAL/core/issues/992).
+
+* For programmers:  
+&nbsp;Removed `hal.ports` function pointers, use the core ioports API instead.  
+&nbsp;Added function for cloning a probe, making it simpler to write code for several probes sharing a single input. Ref. RP2040 PR [217](https://github.com/grblHAL/RP2040/pull/217).  
+&nbsp;Added (bit)field `gc_block.no_value_words` for simpler tracking of valueless words. May be referenced in plugins instead of testing for `NaN`.
+
+Drivers:
+
+* Many: replaced `hal.ports` dependencies with direct API calls.
+
+Plugins:
+
+* SD card: made `$FM` a no-op when mounted and unmount on failed remount. Based on PR [#18](https://github.com/grblHAL/Plugin_SD_card/pull/18).
+
+* Misc, feed rate override: updated to take advantage for new core functionality.
+
+---
+
+<a name="20261215">Build 20261215
 
 Core:
 
@@ -8,7 +43,7 @@ Core:
 
 * CAN: added support for remote frames and transmission of more than one message per tick (1ms). Ref. discussions [#1074](https://github.com/grblHAL/core/discussions/1074) and [#1076](https://github.com/grblHAL/core/discussions/1076).
 
-Plugins:
+Drivers:
 
 * STM32F4xx: added option via symbols/macros for selecting which master clock to use for NUCLEO-64 boards. Default has been changed to the 8MHz clock provided by the attached ST-LINK MCU for STM32 CubdeIDE and Web Builder builds. The symbol `NUCLEO_64_HSECLK` is used to select the clock source: `0` - internal 16MHz oscillator, `1` - the 8MHz clock provided by the ST-LINK MCU and > `1` the clock derived from an optional external crystal (X3).
 > [!NOTE]
@@ -17,11 +52,13 @@ Plugins:
 
 * STM32F4xx, STM32F7xx: added support for remote CAN frames. Ref. discussion [#1076](https://github.com/grblHAL/core/discussions/1076).
 
+Plugins:
+
 * Keypad, I2C display: fix for regression introduced by PR [#25](https://github.com/grblHAL/Plugin_keypad/pull/25). Ref. core issue [#1078](https://github.com/grblHAL/core/issues/1078).
 
 ---
 
-<a name="20261212">20261212
+<a name="20261212">Build 20261212
 
 Core:
 

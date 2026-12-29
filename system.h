@@ -207,9 +207,9 @@ typedef union {
 } system_override_delay_t;
 
 typedef union {
-    uint16_t value;
+    uint32_t value;
     struct {
-        uint16_t mpg_mode             :1, //!< MPG mode flag. Set when switched to secondary input stream. (unused for now).
+        uint32_t mpg_mode             :1, //!< MPG mode flag. Set when switched to secondary input stream. (unused for now).
                  probe_succeeded      :1, //!< Tracks if last probing cycle was successful.
                  soft_limit           :1, //!< Tracks soft limit errors for the state machine.
                  exit                 :1, //!< System exit flag. Used in combination with abort to terminate main loop.
@@ -224,7 +224,9 @@ typedef union {
 				 is_parking			  :1, //!< Set to true when CMD_SAFETY_DOOR is received.
 				 soft_estop           :1,
 				 mpg_auto_reporting   :1, //!< Set to true when MPG auto real time reporting is enabled.
-                 allow_pending_jog    :1;
+                 allow_pending_jog    :1,
+                 homing_required      :1, //!< Set to true when homed status is lost when required.
+                 unassigned           :15;
     };
 } system_flags_t;
 

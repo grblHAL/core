@@ -24,6 +24,8 @@
 #ifndef _ALARMS_H_
 #define _ALARMS_H_
 
+#include "messages.h"
+
 // Alarm codes. Valid values (1-255). Zero is reserved.
 // Code 0 - 9 is equal to legacy Grbl codes, 15 equals to legacy Grbl code 10
 typedef enum {
@@ -55,6 +57,7 @@ typedef enum {
 
 typedef struct {
     alarm_code_t id;
+    message_code_t msg_code;
     const char *description;
 } alarm_detail_t;
 
@@ -68,6 +71,7 @@ typedef alarm_details_t *(*on_get_alarms_ptr)(void);
 
 alarm_details_t *alarms_get_details (void);
 const char *alarms_get_description (alarm_code_t id);
+message_code_t alarms_get_message_code (alarm_code_t id);
 void alarms_register (alarm_details_t *details);
 
 static inline bool alarm_is_critical (alarm_code_t alarm)
@@ -79,4 +83,4 @@ static inline bool alarm_is_critical (alarm_code_t alarm)
 			   alarm == Alarm_ExpanderException;
 }
 
-#endif
+#endif // _ALARMS_H_

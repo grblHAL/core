@@ -42,7 +42,7 @@ status_code_t limits_go_home (axes_signals_t cycle);
 void limits_soft_check (float *target, planner_cond_t condition);
 
 // Check if homing is required.
-bool limits_homing_required (void);
+bool limits_homing_required (bool force);
 
 // Set axes to be homed from settings.
 void limits_set_homing_axes (void);

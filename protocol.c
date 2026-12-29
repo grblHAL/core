@@ -144,7 +144,7 @@ bool protocol_main_loop (void)
     } else if(settings.probe.enable_protection && hal.control.get_state().probe_triggered) {
         system_raise_alarm(Alarm_ProbeProtect);
         grbl.report.feedback_message(Message_ProbeProtected);
-    } else if (limits_homing_required()) {
+    } else if (limits_homing_required(false)) {
         // Check for power-up and set system alarm if homing is enabled to force homing cycle
         // by setting grblHAL's alarm state. Alarm locks out all g-code commands, including the
         // startup scripts, but allows access to settings and internal commands.
@@ -259,9 +259,13 @@ bool protocol_main_loop (void)
                     }
                 } else if(*line.data == '[' && grbl.on_user_command)
                     gc_state.last_error = grbl.on_user_command(line.data);
-                else if(state_get() & (line.flags.is_demarcate_command ? STATE_JOG : (STATE_ALARM|STATE_ESTOP|STATE_JOG))) // Everything else is gcode. Block if in alarm, eStop or jog mode.
+                else if(sys.flags.homing_required || (state_get() & (line.flags.is_demarcate_command ? STATE_JOG : (STATE_ALARM|STATE_ESTOP|STATE_JOG)))) { // Everything else is gcode. Block if in alarm, eStop or jog mode.
                     gc_state.last_error = Status_SystemGClock;
-                else
+                    if(sys.flags.homing_required) {
+                        system_raise_alarm(Alarm_HomingRequired);
+                        grbl.report.feedback_message(Message_HomingCycleRequired);
+                    }
+                } else
 #if COMPATIBILITY_LEVEL == 0
                 if(gc_state.last_error == Status_OK || gc_state.last_error == Status_GcodeToolChangePending) // Block if error is active and not tool change pending.
 #endif

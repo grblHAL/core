@@ -27,7 +27,7 @@
 
 typedef double real_t;
 
-#define powr(a, b) pow(a, b)
+#define powrr(a, b) pow(a, b)
 #define sqrtr(a) sqrt(a)
 #define fabsr(a) fabs(a)
 #define sinr(a) sin(a)
@@ -49,7 +49,7 @@ typedef double real_t;
 
 typedef float real_t;
 
-static inline real_t powr(real_t a, real_t b)
+static inline real_t powrr(real_t a, real_t b)
 {
     return powf(a, b);
 }

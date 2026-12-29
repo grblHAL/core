@@ -297,6 +297,22 @@ bool st_is_stepping (void)
     return stepping && st.exec_block;
 }
 
+#if ENABLE_BACKLASH_COMPENSATION
+
+static axes_signals_t dir_out_last = {};
+
+void st_set_backlash_dir (axes_signals_t dir)
+{
+    dir_out_last = dir;
+}
+
+axes_signals_t st_last_dir (void)
+{
+    return dir_out_last;
+}
+
+#endif
+
 #if SPINDLE_SYNC_ENABLE
 
 typedef struct {
@@ -478,6 +494,10 @@ ISR_CODE void ISR_FUNC(stepper_driver_interrupt_handler)(void)
             spindle_tracker.stepper_pulse_start = hal.stepper.pulse_start;
             hal.stepper.pulse_start = st_spindle_sync_out;
         }
+#endif
+#if ENABLE_BACKLASH_COMPENSATION
+        if(st.new_block && st.dir_out.bits != dir_out_last.bits)
+            dir_out_last = st.dir_out;
 #endif
         hal.stepper.pulse_start(&st);
 

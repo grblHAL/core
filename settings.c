@@ -1548,8 +1548,9 @@ FLASHMEM static status_code_t set_axis_setting (setting_id_t setting, float valu
 
         case Setting_AxisMaxTravel:
             if(settings.axis[idx].max_travel != -value) {
-                sys.flags.travel_changed = On;
                 bit_false(sys.homed.mask, bit(idx));
+                sys.flags.travel_changed = On;
+                sys.flags.homing_required = limits_homing_required(true);
                 report_add_realtime(Report_Homed);
             }
             settings.axis[idx].max_travel = -value; // Store as negative for internal use.
@@ -3743,7 +3744,7 @@ FLASHMEM void onFileDemarcate (bool start)
 
         sanity_check();
 
-        if(sys.flags.travel_changed && limits_homing_required()) {
+        if(sys.flags.travel_changed && limits_homing_required(true)) {
             sys.flags.travel_changed = Off;
             system_raise_alarm(Alarm_HomingRequired);
             grbl.report.feedback_message(Message_HomingCycleRequired);

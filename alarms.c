@@ -27,28 +27,28 @@
 #include "core_handlers.h"
 
 PROGMEM static const alarm_detail_t alarm_detail[] = {
-    { Alarm_HardLimit, "Hard limit has been triggered. Machine position is likely lost due to sudden halt. Re-homing is highly recommended." },
-    { Alarm_SoftLimit, "Soft limit alarm. G-code motion target exceeds machine travel. Machine position retained. Alarm may be safely unlocked." },
-    { Alarm_AbortCycle, "Reset/E-stop while in motion. Machine position is likely lost due to sudden halt. Re-homing is highly recommended." },
-    { Alarm_ProbeFailInitial, "Probe fail. Probe is not in the expected initial state before starting probe cycle when G38.2 and G38.3 is not triggered and G38.4 and G38.5 is triggered." },
-    { Alarm_ProbeFailContact, "Probe fail. Probe did not contact the workpiece within the programmed travel for G38.2 and G38.4." },
-    { Alarm_HomingFailReset, "Homing fail. The active homing cycle was reset." },
-    { Alarm_HomingFailDoor, "Homing fail. Safety door was opened during homing cycle." },
-    { Alarm_FailPulloff, "Homing fail. Pull off travel failed to clear limit switch. Try increasing pull-off setting or check wiring." },
-    { Alarm_HomingFailApproach, "Homing fail. Could not find limit switch within search distances. Try increasing max travel, decreasing pull-off distance, or check wiring." },
-    { Alarm_EStop, "EStop asserted. Clear and reset" },
-    { Alarm_HomingRequired, "Homing required. Execute homing command ($H) to continue." },
-    { Alarm_LimitsEngaged, "Limit switch engaged. Clear before continuing." },
-    { Alarm_ProbeProtect, "Probe protection triggered. Clear before continuing." },
-    { Alarm_Spindle, "Spindle at speed timeout. Clear before continuing." },
-    { Alarm_HomingFailAutoSquaringApproach, "Homing fail. Could not find second limit switch for auto squared axis within search distances. Try increasing max travel, decreasing pull-off distance, or check wiring." },
-    { Alarm_SelftestFailed, "Power on selftest (POS) failed." },
-    { Alarm_MotorFault, "Motor fault." },
-    { Alarm_HomingFail, "Homing fail. Bad configuration." },
-    { Alarm_ModbusException, "Modbus exception. Timeout or message error." },
-    { Alarm_ExpanderException, "I/O expander communication failed." },
-    { Alarm_NVS_Failed, "Non Volatile Storage (EEPROM) failure." },
-    { Alarm_BufferOverflow, "Buffer overflow." }
+    { Alarm_HardLimit, Message_None, "Hard limit has been triggered. Machine position is likely lost due to sudden halt. Re-homing is highly recommended." },
+    { Alarm_SoftLimit, Message_None, "Soft limit alarm. G-code motion target exceeds machine travel. Machine position retained. Alarm may be safely unlocked." },
+    { Alarm_AbortCycle, Message_None, "Reset/E-stop while in motion. Machine position is likely lost due to sudden halt. Re-homing is highly recommended." },
+    { Alarm_ProbeFailInitial, Message_None, "Probe fail. Probe is not in the expected initial state before starting probe cycle when G38.2 and G38.3 is not triggered and G38.4 and G38.5 is triggered." },
+    { Alarm_ProbeFailContact, Message_None, "Probe fail. Probe did not contact the workpiece within the programmed travel for G38.2 and G38.4." },
+    { Alarm_HomingFailReset, Message_None, "Homing fail. The active homing cycle was reset." },
+    { Alarm_HomingFailDoor, Message_None, "Homing fail. Safety door was opened during homing cycle." },
+    { Alarm_FailPulloff, Message_None, "Homing fail. Pull off travel failed to clear limit switch. Try increasing pull-off setting or check wiring." },
+    { Alarm_HomingFailApproach, Message_None, "Homing fail. Could not find limit switch within search distances. Try increasing max travel, decreasing pull-off distance, or check wiring." },
+    { Alarm_EStop, Message_EStop, "EStop asserted. Clear and reset" },
+    { Alarm_HomingRequired, Message_HomingCycleRequired, "Homing required. Execute homing command ($H) to continue." },
+    { Alarm_LimitsEngaged, Message_CheckLimits, "Limit switch engaged. Clear before continuing." },
+    { Alarm_ProbeProtect, Message_ProbeProtected, "Probe protection triggered. Clear before continuing." },
+    { Alarm_Spindle, Message_None, "Spindle at speed timeout. Clear before continuing." },
+    { Alarm_HomingFailAutoSquaringApproach, Message_None, "Homing fail. Could not find second limit switch for auto squared axis within search distances. Try increasing max travel, decreasing pull-off distance, or check wiring." },
+    { Alarm_SelftestFailed, Message_None, "Power on selftest (POS) failed." },
+    { Alarm_MotorFault, Message_MotorFault, "Motor fault." },
+    { Alarm_HomingFail, Message_None, "Homing fail. Bad configuration." },
+    { Alarm_ModbusException, Message_None, "Modbus exception. Timeout or message error." },
+    { Alarm_ExpanderException, Message_None, "I/O expander communication failed." },
+    { Alarm_NVS_Failed, Message_None, "Non Volatile Storage (EEPROM) failure." },
+    { Alarm_BufferOverflow, Message_None, "Buffer overflow." }
 };
 
 static alarm_details_t details = {
@@ -69,18 +69,32 @@ alarm_details_t *alarms_get_details (void)
     return &details;
 }
 
-const char *alarms_get_description (alarm_code_t id)
+static const alarm_detail_t *alarm_get (alarm_code_t id)
 {
-    uint_fast16_t n_alarms;
-    const char *description = NULL;
+    uint_fast8_t n_alarms;
+    const alarm_detail_t *alarm = NULL;
     alarm_details_t *details = grbl.on_get_alarms();
 
     do {
         if((n_alarms = details->n_alarms)) do {
             if(details->alarms[--n_alarms].id == id)
-                description = details->alarms[n_alarms].description;
-        } while(description == NULL && n_alarms);
-    } while(description == NULL && (details = details->next));
+                alarm = &details->alarms[n_alarms];
+        } while(alarm == NULL && n_alarms);
+    } while(alarm == NULL && (details = details->next));
 
-    return description;
+    return alarm;
+}
+
+const char *alarms_get_description (alarm_code_t id)
+{
+    const alarm_detail_t *alarm = NULL;
+
+    return (alarm = alarm_get(id)) ? alarm->description : NULL;
+}
+
+message_code_t alarms_get_message_code (alarm_code_t id)
+{
+    const alarm_detail_t *alarm = NULL;
+
+    return (alarm = alarm_get(id)) ? alarm->msg_code : Message_None;
 }

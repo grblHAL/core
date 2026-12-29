@@ -331,7 +331,7 @@ static inline void aux_ctrl_irq_enable (settings_t *settings, ioport_interrupt_c
                 pin_irq_mode_t irq_mode;
                 if((irq_mode = aux_ctrl[idx].irq_mode) & IRQ_Mode_RisingFalling)
                     irq_mode = (settings->control_invert.mask & aux_ctrl[idx].signal.mask) ? IRQ_Mode_Falling : IRQ_Mode_Rising;
-                hal.port.register_interrupt_handler(aux_ctrl[idx].port, irq_mode, aux_irq_handler);
+                ioport_enable_irq(aux_ctrl[idx].port, irq_mode, aux_irq_handler);
             }
         }
     } while(idx);
@@ -428,10 +428,10 @@ static inline control_signals_t aux_ctrl_scan_status (control_signals_t signals)
         signals.mask &= ~aux_ctrl[idx].signal.mask;
         if(aux_ctrl[idx].port != IOPORT_UNASSIGNED) {
   #ifdef GRBL_ESP32 // Snowflake guru workaround
-            if(hal.port.wait_on_input(Port_Digital, aux_ctrl[idx].port, WaitMode_Immediate, FZERO) == 1)
+            if(ioport_wait_on_input(Port_Digital, aux_ctrl[idx].port, WaitMode_Immediate, FZERO) == 1)
                 signals.mask |= aux_ctrl[idx].signal.mask;
   #else
-            if(hal.port.wait_on_input(Port_Digital, aux_ctrl[idx].port, WaitMode_Immediate, 0.0f) == 1)
+            if(ioport_wait_on_input(Port_Digital, aux_ctrl[idx].port, WaitMode_Immediate, 0.0f) == 1)
                 signals.mask |= aux_ctrl[idx].signal.mask;
   #endif
         }

@@ -162,5 +162,9 @@ void stepper_driver_interrupt_handler (void);
 offset_id_t st_get_offset_id (void);
 axes_signals_t st_get_enable_out (void);
 motion_mode_t st_get_motion_mode (void);
+#if ENABLE_BACKLASH_COMPENSATION
+axes_signals_t st_last_dir (void);
+void st_set_backlash_dir (axes_signals_t dir);
+#endif
 
 #endif

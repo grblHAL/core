@@ -64,12 +64,15 @@ void mc_backlash_init (axes_signals_t axes)
         }
     } while(idx);
 
+    st_set_backlash_dir(dir_negative);
+
     mc_sync_backlash_position();
 }
 
 void mc_sync_backlash_position (void)
 {
     // Update target_prev
+    dir_negative = st_last_dir();
     system_convert_array_steps_to_mpos(target_prev.values, sys.position);
 }
 

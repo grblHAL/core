@@ -22,9 +22,8 @@
 /**
  * @file
  *
- * Some wrapper functions for the #io_port_t API.
- * They perform the necessary checks for both availability of ports
- * and advanced functionality simplifying plugin code that uses them.
+ * The #io_port API.
+ * It provides functions for handling general I/O.
  */
 
 #include <math.h>
@@ -144,15 +143,27 @@ __STATIC_FORCEINLINE uint8_t resolve_portnum (io_ports_private_t *p_data, xbar_t
 {
     return is_aux(p_data, port->function) ? (port->function - p_data->min_fn) : map_reverse(p_data, port->id);
 }
+// HAL wrapper/veneers
 
+__STATIC_FORCEINLINE bool is_match (io_ports_list_t *io_port, io_port_type_t type, io_port_direction_t dir, uint8_t port)
+{
+   return io_port->type == type && port >= io_port->ports_id->cfg[dir].n_start && port <= io_port->ports_id->cfg[dir].idx_last;
+}
+
+__STATIC_FORCEINLINE const char *pnum_to_string (uint8_t port, const char *pnum)
+{
+    return pnum ? (pnum + (port * 3) + (port > 9 ? port - 10 : 0)) : NULL;
+}
+
+/**/
 FLASHMEM static uint8_t ioports_count (io_port_type_t type, io_port_direction_t dir, io_ports_private_t *p_data)
 {
     xbar_t *port;
     uint8_t n_ports = 0, n_remapped = 0;
 
     // determine how many ports, including claimed ports, that are available. remapped ports may be excluded.
-    if(hal.port.get_pin_info) do {
-        if((port = hal.port.get_pin_info(type, dir, n_ports))) {
+    if(get_port_data(type, dir)->n_ports) do {
+        if((port = ioport_get_info(type, dir, n_ports))) {
             n_ports++;
             if(p_data && (port->function < p_data->min_fn || port->function > p_data->max_fn))
                 n_remapped++;
@@ -193,8 +204,8 @@ FLASHMEM uint8_t ioports_unclaimed (io_port_type_t type, io_port_direction_t dir
 
         p_data->free = 0;
 
-        if(hal.port.get_pin_info) do {
-            if((port = hal.port.get_pin_info(type, dir, idx++)) && !port->mode.claimed)
+        if(p_data->n_ports) do {
+            if((port = ioport_get_info(type, dir, idx++)) && !port->mode.claimed)
                 p_data->free++;
         } while(port);
     }
@@ -269,8 +280,8 @@ FLASHMEM static xbar_t *get_info (io_port_type_t type, io_port_direction_t dir, 
     io_ports_private_t *p_data = get_port_data(type, dir);
     uint8_t n_ports = p_data->ports ? p_data->n_ports : 0;
 
-    if(hal.port.get_pin_info && n_ports) do {
-        ok = (portinfo = hal.port.get_pin_info(type, dir, --n_ports)) && !(claim && portinfo->mode.claimed) && resolve_portnum(p_data, portinfo) == port;
+    if(n_ports) do {
+        ok = (portinfo = ioport_get_info(type, dir, --n_ports)) && !(claim && portinfo->mode.claimed) && resolve_portnum(p_data, portinfo) == port;
     } while(n_ports && !ok);
 
     return ok ? portinfo : NULL;
@@ -284,32 +295,65 @@ FLASHMEM static xbar_t *get_info (io_port_type_t type, io_port_direction_t dir, 
 */
 FLASHMEM xbar_t *ioport_get_info (io_port_type_t type, io_port_direction_t dir, uint8_t port)
 {
-    return hal.port.get_pin_info(type, dir, port);
+    xbar_t *pin = NULL;
+    io_ports_list_t *io_port;
+    io_ports_private_t *cfg = get_port_data(type, dir);
+
+    port = cfg->map[port];
+
+    if(cfg->n_ports && (io_port = ports)) do {
+        if(is_match(io_port, type, dir, port)) {
+            if((pin = io_port->hal.get_pin_info(dir, port - io_port->ports_id->cfg[dir].n_start))) {
+                pin->ports_id = io_port->ports_id;
+                pin->cap.claimable = is_aux(cfg, pin->function);
+                pin->mode.claimed = !!(cfg->claimed.mask & (1UL << (pin->id + io_port->ports_id->cfg[dir].n_start)));
+            }
+        }
+    } while(pin == NULL && (io_port = io_port->next));
+
+    return pin;
 }
 
-/* code to keep deprecated data updated, to be removed */
-
-static inline uint8_t get_hcount (io_port_type_t type, io_port_direction_t dir)
+FLASHMEM static bool io_claim (io_port_type_t type, io_port_direction_t dir, uint8_t *port, const char *description)
 {
-    return type == Port_Digital
-            ? (dir == Port_Input ? hal.port.num_digital_in : hal.port.num_digital_out)
-            : (dir == Port_Input ? hal.port.num_analog_in : hal.port.num_analog_out);
+    bool ok = false;
+    io_ports_list_t *io_port = ports;
+    io_ports_private_t *cfg = get_port_data(type, dir);
+
+    if(!(cfg->claimed.mask & (1UL << *port))) do {
+
+        if(is_match(io_port, type, dir, *port)) {
+
+            xbar_t *pin;
+
+            if((ok = (pin = io_port->hal.get_pin_info(dir, *port - io_port->ports_id->cfg[dir].n_start))) && pin->cap.claimable) {
+
+                uint_fast8_t idx = 0;
+
+                cfg->claimed.mask |= (1UL << *port);
+
+                while(cfg->map[idx] != *port)
+                    idx++;
+
+                for(; idx < cfg->last_claimed ; idx++) {
+                    if((cfg->map[idx] = cfg->map[idx + 1]) != 255)
+                        ioport_set_description(type, dir, idx, pnum_to_string(idx, cfg->pnum));
+                }
+
+                io_port->hal.set_pin_description(dir, *port - io_port->ports_id->cfg[dir].n_start, description);
+
+                pin->ports_id = io_port->ports_id;
+                cfg->map[cfg->last_claimed] = *port;
+                *port = cfg->last_claimed--;
+
+                break;
+            }
+        }
+    } while((io_port = io_port->next));
+
+    return ok;
 }
 
-static inline void dec_hcount (io_port_type_t type, io_port_direction_t dir)
-{
-    if(type == Port_Digital) {
-        if(dir == Port_Input)
-            hal.port.num_digital_in--;
-        else
-            hal.port.num_digital_out--;
-    } else if(dir == Port_Input)
-        hal.port.num_analog_in--;
-    else
-        hal.port.num_analog_out--;
-}
-
-/* end deprecated */
 
 /*! \brief Claim a digital or analog port for exclusive use.
 \param type as an \a #io_port_type_t enum value.
@@ -322,19 +366,15 @@ FLASHMEM xbar_t *ioport_claim (io_port_type_t type, io_port_direction_t dir, uin
 {
     xbar_t *portinfo = NULL;
 
-    if(hal.port.claim) {
-
-        uint8_t hcnt = get_hcount(type, dir);
+    if(get_port_data(type, dir)->n_ports) {
 
         if((portinfo = get_info(type, dir, *port, true)) &&
          //             portinfo->cap.claimable && TODO: add?
                          !portinfo->mode.claimed &&
-                          (portinfo->mode.claimed = hal.port.claim(type, dir, port, description))) {
+                          (portinfo->mode.claimed = io_claim(type, dir, port, description))) {
 
             get_port_data(type, dir)->free = -1;
 
-            if(get_hcount(type, dir) == hcnt)
-                dec_hcount(type, dir);
         } else {
             portinfo = NULL;
             *port = IOPORT_UNASSIGNED;
@@ -352,41 +392,9 @@ FLASHMEM xbar_t *ioport_claim (io_port_type_t type, io_port_direction_t dir, uin
 */
 FLASHMEM bool ioport_claimable (io_port_type_t type, io_port_direction_t dir, uint8_t port)
 {
-    xbar_t *portinfo = port == IOPORT_UNASSIGNED ? NULL : hal.port.get_pin_info(type, dir, map_reverse(get_port_data(type, dir), port));
+    xbar_t *portinfo = port == IOPORT_UNASSIGNED ? NULL : ioport_get_info(type, dir, map_reverse(get_port_data(type, dir), port));
 
     return port == IOPORT_UNASSIGNED || (portinfo && portinfo->cap.claimable);
-}
-
-// Deprecated
-FLASHMEM void ioport_assign_function (aux_ctrl_t *aux_ctrl, pin_function_t *function)
-{
-    xbar_t *input;
-
-    if((input = hal.port.get_pin_info(Port_Digital, Port_Input, aux_ctrl->port))) {
-
-        *function = aux_ctrl->function;
-        ports_cfg[Port_DigitalIn].bus.mask &= ~(1 << input->id);
-        ports_cfg[Port_DigitalIn].count = ports_cfg[Port_DigitalIn].free = -1;
-        hal.signals_cap.mask |= aux_ctrl->signal.mask;
-
-        if(aux_ctrl->function == Input_Probe || xbar_fn_to_signals_mask(aux_ctrl->function).mask)
-            setting_remove_elements(Settings_IoPort_InvertIn, ports_cfg[Port_DigitalIn].bus.mask, false);
-    }
-}
-
-// Deprecated
-FLASHMEM void ioport_assign_out_function (aux_ctrl_out_t *aux_ctrl, pin_function_t *function)
-{
-    xbar_t *output;
-
-    if((output = hal.port.get_pin_info(Port_Digital, Port_Output, aux_ctrl->port))) {
-
-        *function = aux_ctrl->function;
-        ports_cfg[Port_DigitalOut].bus.mask &= ~(1UL << output->id);
-        ports_cfg[Port_DigitalOut].count = ports_cfg[Port_DigitalOut].free = -1;
-
-        setting_remove_elements(Settings_IoPort_InvertOut, ports_cfg[Port_DigitalOut].bus.mask, false);
-    }
 }
 
 /*! \brief Set pin function.
@@ -445,22 +453,15 @@ FLASHMEM bool ioport_set_function (xbar_t *pin, pin_function_t function, driver_
 */
 FLASHMEM io_port_cando_t ioports_can_do (void)
 {
-    io_port_cando_t can_do = {};
+    io_port_cando_t can_do = {
+        .analog_out = get_port_data(Port_Analog, Port_Output)->n_ports > 0,
+        .digital_out = get_port_data(Port_Digital, Port_Output)->n_ports > 0,
+        .wait_on_input = get_port_data(Port_Digital, Port_Input) > 0 || get_port_data(Port_Analog, Port_Input)->n_ports > 0
+    };
 
-    if(hal.port.get_pin_info) {
-        can_do.claim_explicit = !!hal.port.claim;
-        can_do.analog_out = !!hal.port.analog_out;
-        can_do.digital_out = !!hal.port.digital_out;
-        can_do.wait_on_input = !!hal.port.wait_on_input;
-    }
+    can_do.claim_explicit = can_do.analog_out || can_do.digital_out || can_do.wait_on_input;
 
     return can_do;
-}
-
-// Deprecated
-FLASHMEM bool ioport_can_claim_explicit (void)
-{
-    return ioports_can_do().claim_explicit;
 }
 
 //
@@ -486,7 +487,7 @@ static status_code_t _set_value (io_port_cfg_t *p, uint8_t *port, pin_cap_t caps
     if((status = isintf(value) ? Status_OK : Status_BadNumberFormat) == Status_OK) {
         if(value >= 0.0f) {
 
-            xbar_t *portinfo = hal.port.get_pin_info(p->handle->type >> 1, p->handle->type & 1, map_reverse(&ports_cfg[p->handle->type], (uint8_t)value));
+            xbar_t *portinfo = ioport_get_info(p->handle->type >> 1, p->handle->type & 1, map_reverse(&ports_cfg[p->handle->type], (uint8_t)value));
 
             if(portinfo == NULL || !portinfo->cap.claimable)
                 status = Status_AuxiliaryPortUnavailable;
@@ -503,7 +504,7 @@ static status_code_t _set_value (io_port_cfg_t *p, uint8_t *port, pin_cap_t caps
 
 static xbar_t *_get_info (io_port_cfg_t *p, uint8_t port)
 {
-    return hal.port.get_pin_info(p->handle->type >> 1, p->handle->type & 1, map_reverse(&ports_cfg[p->handle->type], port));
+    return ioport_get_info(p->handle->type >> 1, p->handle->type & 1, map_reverse(&ports_cfg[p->handle->type], port));
 }
 
 uint8_t _get_next (io_port_cfg_t *p, uint8_t port, const char *description, pin_cap_t caps)
@@ -523,7 +524,7 @@ uint8_t _get_next (io_port_cfg_t *p, uint8_t port, const char *description, pin_
 
 FLASHMEM static xbar_t *_claim (io_port_cfg_t *p, uint8_t *port, const char *description, pin_cap_t caps)
 {
-    xbar_t *portinfo = *port <= p->port_max ? hal.port.get_pin_info(p->handle->type >> 1, p->handle->type & 1, map_reverse(&ports_cfg[p->handle->type], *port)) : NULL;
+    xbar_t *portinfo = *port <= p->port_max ? ioport_get_info(p->handle->type >> 1, p->handle->type & 1, map_reverse(&ports_cfg[p->handle->type], *port)) : NULL;
 
     if(!portinfo)
         *port = IOPORT_UNASSIGNED;
@@ -545,7 +546,7 @@ FLASHMEM io_port_cfg_t *ioports_cfg (io_port_cfg_t *pp, io_port_type_t type, io_
 
     io_port_cfg_t *p = &cfg[(type << 1) | dir];
 
-    if(p->n_ports == 0 && !!hal.port.claim) {
+    if(p->n_ports == 0 && ports) {
         if((p->n_ports = ioports_available(type, dir))) {
             p->handle = &ports_cfg[(type << 1) | dir];
             p->port_max = ioport_find_free(type, dir, (pin_cap_t){ .claimable = On }, NULL);
@@ -589,14 +590,14 @@ FLASHMEM bool ioports_enumerate (io_port_type_t type, io_port_direction_t dir, p
            n_ports = p_data->n_ports;
 
            do {
-                if((portinfo = hal.port.get_pin_info(type, dir, map_reverse(p_data, --n_ports))) && (portinfo->cap.mask & filter.mask) == filter.mask) {
+                if((portinfo = ioport_get_info(type, dir, map_reverse(p_data, --n_ports))) && (portinfo->cap.mask & filter.mask) == filter.mask) {
                     if((ok = callback(portinfo, resolve_portnum(p_data, portinfo), data)))
                         break;
                 }
             } while(n_ports);
 
        } else for(n_ports = 0; n_ports < p_data->n_ports; n_ports++) {
-           if((portinfo = hal.port.get_pin_info(type, dir, map_reverse(p_data, n_ports)))) {
+           if((portinfo = ioport_get_info(type, dir, map_reverse(p_data, n_ports)))) {
                if((ok = callback(portinfo, resolve_portnum(p_data, portinfo), data)))
                    break;
            }
@@ -614,163 +615,31 @@ FLASHMEM bool ioports_enumerate (io_port_type_t type, io_port_direction_t dir, p
 */
 FLASHMEM bool ioport_set_description (io_port_type_t type, io_port_direction_t dir, uint8_t port, const char *description)
 {
-    if(hal.port.set_pin_description)
-        hal.port.set_pin_description(type, dir, port, description);
-
-    return !!hal.port.set_pin_description;
-}
-
-bool ioport_analog_out (uint8_t port, float value)
-{
-    return hal.port.analog_out && hal.port.analog_out(port, value);
-}
-
-bool ioport_digital_out (uint8_t port, uint32_t value)
-{
-    if(hal.port.digital_out)
-        hal.port.digital_out(port, value != 0);
-
-    return !!hal.port.digital_out;
-}
-
-int32_t ioport_wait_on_input (io_port_type_t type, uint8_t port, wait_mode_t wait_mode, float timeout)
-{
-    return hal.port.wait_on_input ? hal.port.wait_on_input(type, port, wait_mode, timeout) : -1;
-}
-
-FLASHMEM bool ioport_analog_out_config (uint8_t port, pwm_config_t *config)
-{
-    xbar_t *pin;
-    bool ok = (pin = hal.port.get_pin_info(Port_Analog, Port_Output, port)) && pin->config;
-
-    return ok && pin->config(pin, config, false);
-}
-
-FLASHMEM bool ioport_digital_in_config (uint8_t port, gpio_in_config_t *config)
-{
-    xbar_t *pin;
-    bool ok = (pin = hal.port.get_pin_info(Port_Digital, Port_Input, port)) && pin->config;
-
-    return ok && pin->config(pin, config, false);
-}
-
-FLASHMEM bool ioport_enable_irq (uint8_t port, pin_irq_mode_t irq_mode, ioport_interrupt_callback_ptr handler)
-{
-    return hal.port.register_interrupt_handler && hal.port.register_interrupt_handler(port, irq_mode, handler);
-}
-
-FLASHMEM bool ioport_digital_out_config (uint8_t port, gpio_out_config_t *config)
-{
-    xbar_t *pin;
-    bool ok = (pin = hal.port.get_pin_info(Port_Digital, Port_Output, port)) && pin->config && !(pin->mode.pwm || pin->mode.servo_pwm);
-
-    return ok && pin->config(pin, config, false);
-}
-
-FLASHMEM bool ioport_digital_pwm_config (uint8_t port, pwm_config_t *config)
-{
-    xbar_t *pin;
-    bool ok = (pin = hal.port.get_pin_info(Port_Digital, Port_Output, port)) && pin->config && pin->mode.claimed && pin->cap.pwm;
-
-    return ok && pin->config(pin, config, false);
-}
-
-// HAL wrapper/veneers
-
-__STATIC_FORCEINLINE bool is_match (io_ports_list_t *io_port, io_port_type_t type, io_port_direction_t dir, uint8_t port)
-{
-   return io_port->type == type && port >= io_port->ports_id->cfg[dir].n_start && port <= io_port->ports_id->cfg[dir].idx_last;
-}
-
-__STATIC_FORCEINLINE const char *pnum_to_string (uint8_t port, const char *pnum)
-{
-    return pnum ? (pnum + (port * 3) + (port > 9 ? port - 10 : 0)) : NULL;
-}
-
-FLASHMEM static xbar_t *io_get_pin_info (io_port_type_t type, io_port_direction_t dir, uint8_t port)
-{
-    xbar_t *pin = NULL;
-    io_ports_list_t *io_port = ports;
-    io_ports_private_t *cfg = get_port_data(type, dir);
-
-    port = cfg->map[port];
-
-    do {
-        if(is_match(io_port, type, dir, port)) {
-            if((pin = io_port->hal.get_pin_info(dir, port - io_port->ports_id->cfg[dir].n_start))) {
-                pin->ports_id = io_port->ports_id;
-                pin->cap.claimable = is_aux(cfg, pin->function);
-                pin->mode.claimed = !!(cfg->claimed.mask & (1UL << (pin->id + io_port->ports_id->cfg[dir].n_start)));
-            }
-        }
-    } while(pin == NULL && (io_port = io_port->next));
-
-    return pin;
-}
-
-FLASHMEM static void io_set_pin_description (io_port_type_t type, io_port_direction_t dir, uint8_t port, const char *s)
-{
-    io_ports_list_t *io_port = ports;
-    io_ports_private_t *cfg = get_port_data(type, dir);
-
-    port = cfg->map[port];
-
-    do {
-        if(is_match(io_port, type, dir, port)) {
-            io_port->hal.set_pin_description(dir, port - io_port->ports_id->cfg[dir].n_start, s);
-            break;
-        }
-    } while((io_port = io_port->next));
-}
-
-FLASHMEM static bool io_claim (io_port_type_t type, io_port_direction_t dir, uint8_t *port, const char *description)
-{
     bool ok = false;
-    io_ports_list_t *io_port = ports;
+    io_ports_list_t *io_port;
     io_ports_private_t *cfg = get_port_data(type, dir);
 
-    if(!(cfg->claimed.mask & (1UL << *port))) do {
+    port = cfg->map[port];
 
-        if(is_match(io_port, type, dir, *port)) {
-
-            xbar_t *pin;
-
-            if((ok = (pin = io_port->hal.get_pin_info(dir, *port - io_port->ports_id->cfg[dir].n_start))) && pin->cap.claimable) {
-
-                uint_fast8_t idx = 0;
-
-                cfg->claimed.mask |= (1UL << *port);
-
-                while(cfg->map[idx] != *port)
-                    idx++;
-
-                for(; idx < cfg->last_claimed ; idx++) {
-                    if((cfg->map[idx] = cfg->map[idx + 1]) != 255)
-                        io_set_pin_description(type, dir, idx, pnum_to_string(idx, cfg->pnum));
-                }
-
-                io_port->hal.set_pin_description(dir, *port - io_port->ports_id->cfg[dir].n_start, description);
-
-                pin->ports_id = io_port->ports_id;
-                cfg->map[cfg->last_claimed] = *port;
-                *port = cfg->last_claimed--;
-
-                break;
-            }
+    if(cfg->n_ports && (io_port = ports)) do {
+        if(is_match(io_port, type, dir, port)) {
+            ok = true;
+            io_port->hal.set_pin_description(dir, port - io_port->ports_id->cfg[dir].n_start, description);
+            break;
         }
     } while((io_port = io_port->next));
 
     return ok;
 }
 
-static bool io_analog_out (uint8_t port, float value)
+bool ioport_analog_out (uint8_t port, float value)
 {
-    io_ports_list_t *io_port = ports;
+    io_ports_list_t *io_port;
     io_ports_private_t *cfg = get_port_data(Port_Analog, Port_Output);
 
     uint8_t pn = cfg->map[port];
 
-    do {
+    if(cfg->n_ports && (io_port = ports)) do {
         if(io_port->hal.analog_out && is_match(io_port, Port_Analog, Port_Output, pn)) {
             bool ok = io_port->hal.analog_out(pn - io_port->ports_id->cfg[Port_Output].n_start, value);
             if(ok && grbl.on_port_out && !(cfg->claimed.mask & (1 << pn)))
@@ -782,33 +651,36 @@ static bool io_analog_out (uint8_t port, float value)
     return false;
 }
 
-static void io_digital_out (uint8_t port, bool on)
+bool ioport_digital_out (uint8_t port, uint32_t value)
 {
-    io_ports_list_t *io_port = ports;
+    bool ok = false;
+    io_ports_list_t *io_port;
     io_ports_private_t *cfg = get_port_data(Port_Digital, Port_Output);
 
     uint8_t pn = cfg->map[port];
 
-    do {
+    if(cfg->n_ports && (io_port = ports)) do {
         if(io_port->hal.digital_out && is_match(io_port, Port_Digital, Port_Output, pn)) {
-            io_port->hal.digital_out(pn - io_port->ports_id->cfg[Port_Output].n_start, on);
+            ok = true;
+            io_port->hal.digital_out(pn - io_port->ports_id->cfg[Port_Output].n_start, value != 0);
             if(grbl.on_port_out && !(cfg->claimed.mask & (1 << pn)))
-                grbl.on_port_out(port, Port_Digital, (float)on);
+                grbl.on_port_out(port, Port_Digital, (float)(value != 0));
             break;
         }
     } while((io_port = io_port->next));
+
+    return ok;
 }
 
-static int32_t io_wait_on_input (io_port_type_t type, uint8_t port, wait_mode_t wait_mode, float timeout)
+int32_t ioport_wait_on_input (io_port_type_t type, uint8_t port, wait_mode_t wait_mode, float timeout)
 {
     int32_t value = -1;
-
-    io_ports_list_t *io_port = ports;
+    io_ports_list_t *io_port;
     io_ports_private_t *cfg = get_port_data(type, Port_Input);
 
     port = cfg->map[port];
 
-    do {
+    if(cfg->n_ports && (io_port = ports)) do {
         if(io_port->hal.wait_on_input && is_match(io_port, type, Port_Input, port)) {
             value = io_port->hal.wait_on_input(port - io_port->ports_id->cfg[Port_Input].n_start, wait_mode, timeout);
             break;
@@ -818,40 +690,67 @@ static int32_t io_wait_on_input (io_port_type_t type, uint8_t port, wait_mode_t 
     return value;
 }
 
-FLASHMEM static bool io_register_interrupt_handler (uint8_t port, pin_irq_mode_t irq_mode, ioport_interrupt_callback_ptr interrupt_callback)
+FLASHMEM bool ioport_analog_out_config (uint8_t port, pwm_config_t *config)
+{
+    xbar_t *pin;
+    bool ok = (pin = ioport_get_info(Port_Analog, Port_Output, port)) && pin->config;
+
+    return ok && pin->config(pin, config, false);
+}
+
+FLASHMEM bool ioport_digital_in_config (uint8_t port, gpio_in_config_t *config)
+{
+    xbar_t *pin;
+    bool ok = (pin = ioport_get_info(Port_Digital, Port_Input, port)) && pin->config;
+
+    return ok && pin->config(pin, config, false);
+}
+
+FLASHMEM bool ioport_enable_irq (uint8_t port, pin_irq_mode_t irq_mode, ioport_interrupt_callback_ptr handler)
 {
     uint8_t user_port = port;
-    io_ports_list_t *io_port = ports;
+    io_ports_list_t *io_port;
     io_ports_private_t *cfg = get_port_data(Port_Digital, Port_Input);
 
     port = cfg->map[port];
 
-    do {
+    if(cfg->n_ports && (io_port = ports)) do {
         if(io_port->hal.register_interrupt_handler && is_match(io_port, Port_Digital, Port_Input, port))
-            return io_port->hal.register_interrupt_handler(port - io_port->ports_id->cfg[Port_Input].n_start, user_port, irq_mode, interrupt_callback);
+            return io_port->hal.register_interrupt_handler(port - io_port->ports_id->cfg[Port_Input].n_start, user_port, irq_mode, handler);
     } while((io_port = io_port->next));
 
     return false;
 }
 
-/**/
-
-FLASHMEM static io_ports_list_t *insert_ports (void)
+FLASHMEM bool ioport_digital_out_config (uint8_t port, gpio_out_config_t *config)
 {
-    io_ports_list_t *io_ports;
+    xbar_t *pin;
+    bool ok = (pin = ioport_get_info(Port_Digital, Port_Output, port)) && pin->config && !(pin->mode.pwm || pin->mode.servo_pwm);
 
-    if((io_ports = calloc(1, sizeof(io_ports_list_t)))) {
+    return ok && pin->config(pin, config, false);
+}
 
-        if(ports == NULL)
-            ports = io_ports;
-        else {
-            io_ports_list_t *add = ports;
+FLASHMEM bool ioport_digital_pwm_config (uint8_t port, pwm_config_t *config)
+{
+    xbar_t *pin;
+    bool ok = (pin = ioport_get_info(Port_Digital, Port_Output, port)) && pin->config && pin->mode.claimed && pin->cap.pwm;
 
-            while(add->next)
-                add = add->next;
+    return ok && pin->config(pin, config, false);
+}
 
-            add->next = io_ports;
-        }
+
+
+FLASHMEM static io_ports_list_t *insert_ports (io_ports_list_t *io_ports)
+{
+    if(ports == NULL)
+        ports = io_ports;
+    else {
+        io_ports_list_t *add = ports;
+
+        while(add->next)
+            add = add->next;
+
+        add->next = io_ports;
     }
 
     return io_ports;
@@ -870,47 +769,6 @@ FLASHMEM static uint8_t get_pin_base (io_port_type_t type, io_port_direction_t d
     return pin_base;
 }
 
-FLASHMEM static bool claim_hal (void)
-{
-    io_port_t empty = {};
-
-    if(!memcmp(&hal.port, &empty, sizeof(io_port_t))) {
-        hal.port.get_pin_info = io_get_pin_info;
-        hal.port.set_pin_description = io_set_pin_description;
-        hal.port.claim = io_claim;
-        hal.port.analog_out = io_analog_out;
-        hal.port.digital_out = io_digital_out;
-        hal.port.wait_on_input = io_wait_on_input;
-        hal.port.register_interrupt_handler = io_register_interrupt_handler;
-    }
-
-    return hal.port.get_pin_info == io_get_pin_info;
-}
-
-#ifdef IOPORTS_KEEP_DEPRECATED
-
-ISR_CODE uint8_t ISR_FUNC(ioports_map_reverse)(io_ports_detail_t *type, uint8_t port)
-{
-    if(type->map) {
-        uint_fast8_t idx = type->n_ports;
-        do {
-            if(type->map[--idx] == port) {
-                port = idx;
-                break;
-            }
-        } while(idx);
-    }
-
-    return port;
-}
-
-FLASHMEM static const char *get_pnum (io_ports_data_t *ports, uint8_t port)
-{
-    return ports->pnum ? (ports->pnum + (port * 3) + (port > 9 ? port - 10 : 0)) : NULL;
-}
-
-#endif
-
 FLASHMEM static uint8_t add_ports (io_ports_detail_t *ports, uint8_t *map, io_port_type_t type, io_port_direction_t dir, uint8_t n_ports)
 {
     io_ports_private_t *p_data = get_port_data(type, dir);
@@ -923,9 +781,7 @@ FLASHMEM static uint8_t add_ports (io_ports_detail_t *ports, uint8_t *map, io_po
             n_ports = p_data->n_max - ports->n_start;
 
         ports->idx_last = ports->n_start + n_ports - 1;
-#ifdef IOPORTS_KEEP_DEPRECATED
-        ports->map = map;
-#endif
+
         if(p_data->ports == NULL)
             p_data->ports = ports;
         p_data->count = p_data->free = -1;
@@ -940,25 +796,18 @@ FLASHMEM static uint8_t add_ports (io_ports_detail_t *ports, uint8_t *map, io_po
     return n_ports;
 }
 
-FLASHMEM static bool _ioports_add (io_ports_data_t *ports, io_port_type_t type, uint8_t n_in, uint8_t n_out, set_pin_description_ptr set_description)
+FLASHMEM static bool _ioports_add (io_ports_data_t *ports, io_port_type_t type, uint8_t n_in, uint8_t n_out)
 {
     uint_fast8_t n_ports;
     io_ports_private_t *cfg_in = get_port_data(type, Port_Input),
                        *cfg_out = get_port_data(type, Port_Output);
 
-#ifdef IOPORTS_KEEP_DEPRECATED
-    ports->get_pnum = get_pnum;
-#endif
-
     if(type == Port_Digital) {
-
-        hal.port.num_digital_in += add_ports(&ports->in, cfg_in->map, type, Port_Input, n_in);
-        hal.port.num_digital_out += add_ports(&ports->out, cfg_out->map, type, Port_Output, n_out);
-
+        add_ports(&ports->in, cfg_in->map, type, Port_Input, n_in);
+        add_ports(&ports->out, cfg_out->map, type, Port_Output, n_out);
     } else {
-
-        hal.port.num_analog_in += add_ports(&ports->in, cfg_in->map, type, Port_Input, n_in);
-        hal.port.num_analog_out += add_ports(&ports->out, cfg_out->map, type, Port_Output, n_out);
+        add_ports(&ports->in, cfg_in->map, type, Port_Input, n_in);
+        add_ports(&ports->out, cfg_out->map, type, Port_Output, n_out);
     }
 
     if((n_ports = max(cfg_in->n_ports, cfg_out->n_ports)) > 0) {
@@ -985,8 +834,7 @@ FLASHMEM static bool _ioports_add (io_ports_data_t *ports, io_port_type_t type, 
             if(ports->in.n_ports && i >= ports->in.n_start && i <= ports->in.idx_last) {
 
                 cfg_in->map[idx_in] = i;
-                if(set_description)
-                    set_description(type, Port_Input, i - ports->in.n_start, pnum_to_string(idx_in, cfg_in->pnum));
+                ioport_set_description(type, Port_Input, i - ports->in.n_start, pnum_to_string(idx_in, cfg_in->pnum));
 
                 idx_in++;
 
@@ -1000,8 +848,7 @@ FLASHMEM static bool _ioports_add (io_ports_data_t *ports, io_port_type_t type, 
             if(ports->out.n_ports && i >= ports->out.n_start && i <= ports->out.idx_last) {
 
                 cfg_out->map[idx_out] = i;
-                if(set_description)
-                    set_description(type, Port_Output, i - ports->out.n_start, pnum_to_string(idx_out, cfg_out->pnum));
+                ioport_set_description(type, Port_Output, i - ports->out.n_start, pnum_to_string(idx_out, cfg_out->pnum));
 
                 if(i < MAX_PORTS) {
                     cfg_out->bus.mask |= (1UL << i);
@@ -1037,7 +884,7 @@ FLASHMEM bool ioport_remap (io_port_type_t type, io_port_direction_t dir, uint8_
 
         if((org_port = map_reverse(cfg, port_from)) != port_to) {
             cfg->map[org_port] = cfg->map[port_to];
-            hal.port.set_pin_description(type, dir, org_port, pnum_to_string(org_port, cfg->pnum));
+            ioport_set_description(type, dir, org_port, pnum_to_string(org_port, cfg->pnum));
         }
 
         cfg->free = -1;
@@ -1047,88 +894,70 @@ FLASHMEM bool ioport_remap (io_port_type_t type, io_port_direction_t dir, uint8_
     return ok;
 }
 
-FLASHMEM bool ioports_add (io_ports_data_t *ports, io_port_type_t type, uint8_t n_in, uint8_t n_out)
-{
-    return hal.port.get_pin_info != io_get_pin_info && _ioports_add(ports, type, n_in, n_out, hal.port.set_pin_description);
-}
-
-static ll_set_pin_description_ptr set_descr_veneer;
-
-FLASHMEM static void set_description (io_port_type_t type, io_port_direction_t dir, uint8_t port, const char *s)
-{
-    set_descr_veneer(dir, port, s);
-}
-
 FLASHMEM bool ioports_add_analog (io_analog_t *analog)
 {
-    if(analog->ports->in.n_ports + analog->ports->out.n_ports == 0)
+    bool ok;
+    io_ports_list_t *io_ports;
+
+    if(analog->ports->in.n_ports + analog->ports->out.n_ports == 0 || !(io_ports = calloc(1, sizeof(io_ports_list_t))))
         return false;
 
-    bool ok;
+    if((ok = _ioports_add(analog->ports, Port_Analog, analog->ports->in.n_ports, analog->ports->out.n_ports))) {
 
-    set_descr_veneer = analog->set_pin_description;
+        insert_ports(io_ports);
 
-    if((ok = claim_hal() && _ioports_add(analog->ports, Port_Analog, analog->ports->in.n_ports, analog->ports->out.n_ports, set_description))) {
+        io_ports->type = Port_Analog;
+        io_ports->hal.set_pin_description = analog->set_pin_description;
+        io_ports->hal.get_pin_info = analog->get_pin_info;
 
-        io_ports_list_t *ports;
-
-        if((ok = (ports = insert_ports()))) {
-
-            ports->type = Port_Analog;
-            ports->hal.set_pin_description = analog->set_pin_description;
-            ports->hal.get_pin_info = analog->get_pin_info;
-
-            if(analog->ports->out.n_ports) {
-                ports->hal.analog_out = analog->analog_out;
-                analog->ports->out.pin_base = get_pin_base(Port_Analog, Port_Output);
-            }
-
-            if(analog->ports->in.n_ports) {
-                ports->hal.wait_on_input = analog->wait_on_input;
-                analog->ports->out.pin_base = get_pin_base(Port_Analog, Port_Input);
-            }
-
-            ports->ports_id = analog->ports;
+        if(analog->ports->out.n_ports) {
+            io_ports->hal.analog_out = analog->analog_out;
+            analog->ports->out.pin_base = get_pin_base(Port_Analog, Port_Output);
         }
-    }
+
+        if(analog->ports->in.n_ports) {
+            io_ports->hal.wait_on_input = analog->wait_on_input;
+            analog->ports->out.pin_base = get_pin_base(Port_Analog, Port_Input);
+        }
+
+        io_ports->ports_id = analog->ports;
+    } else
+        free(io_ports);
 
     return ok;
 }
 
 FLASHMEM bool ioports_add_digital (io_digital_t *digital)
 {
-    if(digital->ports->in.n_ports + digital->ports->out.n_ports == 0)
+    bool ok;
+    io_ports_list_t *io_ports;
+
+    if(digital->ports->in.n_ports + digital->ports->out.n_ports == 0 || !(io_ports = calloc(1, sizeof(io_ports_list_t))))
         return false;
 
-    bool ok;
+    if((ok = _ioports_add(digital->ports, Port_Digital, digital->ports->in.n_ports, digital->ports->out.n_ports))) {
 
-    set_descr_veneer = digital->set_pin_description;
+        insert_ports(io_ports);
 
-    if((ok = claim_hal() && _ioports_add(digital->ports, Port_Digital, digital->ports->in.n_ports, digital->ports->out.n_ports, set_description))) {
+        io_ports->type = Port_Digital;
+        io_ports->hal.set_pin_description = digital->set_pin_description;
+        io_ports->hal.get_pin_info = digital->get_pin_info;
 
-        io_ports_list_t *io_ports;
-
-        if((ok = (io_ports = insert_ports()))) {
-
-            io_ports->type = Port_Digital;
-            io_ports->hal.set_pin_description = digital->set_pin_description;
-            io_ports->hal.get_pin_info = digital->get_pin_info;
-
-            if(digital->ports->out.n_ports) {
-                io_ports->hal.digital_out = digital->digital_out;
-                digital->ports->out.pin_base = get_pin_base(Port_Digital, Port_Output);
-            }
-
-            if(digital->ports->in.n_ports) {
-                io_ports->hal.wait_on_input = digital->wait_on_input;
-                io_ports->hal.register_interrupt_handler = digital->register_interrupt_handler;
-                digital->ports->in.pin_base = get_pin_base(Port_Digital, Port_Input);
-            }
-
-            io_ports->ports_id = digital->ports;
-            ioports_add_settings(NULL, NULL);
+        if(digital->ports->out.n_ports) {
+            io_ports->hal.digital_out = digital->digital_out;
+            digital->ports->out.pin_base = get_pin_base(Port_Digital, Port_Output);
         }
-    }
+
+        if(digital->ports->in.n_ports) {
+            io_ports->hal.wait_on_input = digital->wait_on_input;
+            io_ports->hal.register_interrupt_handler = digital->register_interrupt_handler;
+            digital->ports->in.pin_base = get_pin_base(Port_Digital, Port_Input);
+        }
+
+        io_ports->ports_id = digital->ports;
+        ioports_add_settings(NULL, NULL);
+    } else
+        free(io_ports);
 
     return ok;
 }
@@ -1312,7 +1141,7 @@ FLASHMEM static status_code_t aux_set_value (setting_id_t id, uint_fast16_t valu
                 gpio_in_config_t config = {0};
 
                 do {
-                    if((changed.mask & 0x01) && (xbar = hal.port.get_pin_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], port)))) {
+                    if((changed.mask & 0x01) && (xbar = ioport_get_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], port)))) {
                         if(xbar->config && is_aux(&ports_cfg[Port_DigitalIn], xbar->function)) {
                             config.pull_mode = (pull_mode_t)xbar->mode.pull_mode;
                             config.inverted = !!(change.mask & (1 << port));
@@ -1338,7 +1167,7 @@ FLASHMEM static status_code_t aux_set_value (setting_id_t id, uint_fast16_t valu
                 gpio_in_config_t config = {0};
 
                 do {
-                    if((changed.mask & 0x01) && (xbar = hal.port.get_pin_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], port)))) {
+                    if((changed.mask & 0x01) && (xbar = ioport_get_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], port)))) {
                         if(xbar->config) {
                             config.pull_mode = change.mask & (1 << port) ? PullMode_Down : PullMode_Up;
                             config.inverted = xbar->mode.inverted && is_aux(&ports_cfg[Port_DigitalIn], xbar->function);
@@ -1365,7 +1194,7 @@ FLASHMEM static status_code_t aux_set_value (setting_id_t id, uint_fast16_t valu
                 gpio_out_config_t config = {0};
 
                 do {
-                    if((changed.mask & 0x01) && (xbar = hal.port.get_pin_info(Port_Digital, Port_Output, map_reverse(&ports_cfg[Port_DigitalOut], port)))) {
+                    if((changed.mask & 0x01) && (xbar = ioport_get_info(Port_Digital, Port_Output, map_reverse(&ports_cfg[Port_DigitalOut], port)))) {
                         if(xbar->config && !(xbar->mode.pwm || xbar->mode.servo_pwm) && is_aux(&ports_cfg[Port_DigitalOut], xbar->function)) {
                             config.inverted = !!(change.mask & (1 << port));
                             config.open_drain = xbar->mode.open_drain;
@@ -1391,7 +1220,7 @@ FLASHMEM static status_code_t aux_set_value (setting_id_t id, uint_fast16_t valu
                 gpio_out_config_t config = {0};
 
                 do {
-                    if((changed.mask & 0x01) && (xbar = hal.port.get_pin_info(Port_Digital, Port_Output, map_reverse(&ports_cfg[Port_DigitalOut], port)))) {
+                    if((changed.mask & 0x01) && (xbar = ioport_get_info(Port_Digital, Port_Output, map_reverse(&ports_cfg[Port_DigitalOut], port)))) {
                         if(xbar->config && !(xbar->mode.pwm || xbar->mode.servo_pwm)) {
                             config.inverted = xbar->mode.inverted && is_aux(&ports_cfg[Port_DigitalOut], xbar->function);
                             config.open_drain = !!(change.mask & (1 << port));
@@ -1524,7 +1353,7 @@ FLASHMEM void ioport_setting_changed (setting_id_t id)
                 uint8_t port = ports_cfg[Port_DigitalIn].n_ports;
 
                 do {
-                    if((xbar = hal.port.get_pin_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], --port)))) {
+                    if((xbar = ioport_get_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], --port)))) {
                         if(xbar->config && (config_probe_pins(xbar->function, &in_config) || config_fault_pins(xbar->function, &in_config))) {
                             if(in_config.inverted)
                                 settings.ioport.invert_in.mask |= (1 << port);
@@ -1546,7 +1375,7 @@ FLASHMEM void ioport_setting_changed (setting_id_t id)
                 uint8_t port = ports_cfg[Port_DigitalIn].n_ports;
 
                 do {
-                    if((xbar = hal.port.get_pin_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], --port)))) {
+                    if((xbar = ioport_get_info(Port_Digital, Port_Input, map_reverse(&ports_cfg[Port_DigitalIn], --port)))) {
                         if(xbar->config && xbar->function < Input_Probe) {
 
                             in_config.debounce = xbar->mode.debounce;
@@ -1592,7 +1421,7 @@ FLASHMEM static void ioports_configure (settings_t *settings)
     cfg = get_port_data(Port_Digital, Port_Input);
 
     if(cfg->ports && (port = cfg->n_ports)) do {
-        if((xbar = hal.port.get_pin_info(Port_Digital, Port_Input, map_reverse(cfg, --port))) && xbar->config) {
+        if((xbar = ioport_get_info(Port_Digital, Port_Input, map_reverse(cfg, --port))) && xbar->config) {
 
             in_config.debounce = xbar->mode.debounce;
 
@@ -1621,7 +1450,7 @@ FLASHMEM static void ioports_configure (settings_t *settings)
     cfg = get_port_data(Port_Digital, Port_Output);
 
     if(cfg->ports && (port = cfg->n_ports)) do {
-        if((xbar = hal.port.get_pin_info(Port_Digital, Port_Output, map_reverse(cfg, --port)))) {
+        if((xbar = ioport_get_info(Port_Digital, Port_Output, map_reverse(cfg, --port)))) {
             if(xbar->config && (cfg->bus.mask & (1 << port)) && !(xbar->mode.pwm || xbar->mode.servo_pwm)) {
                 out_config.inverted = (settings->ioport.invert_out.mask & (1 << port)) && is_aux(cfg, xbar->function);
                 out_config.open_drain = !!(settings->ioport.od_enable_out.mask & (1 << port));

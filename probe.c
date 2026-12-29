@@ -26,12 +26,25 @@ typedef struct {
     probe_flags_t flags;
     probeflags_t inverted_bit;
     uint8_t port;
-    void *input;
-    get_probe_input_ptr get_input;
+    probe_input_t input;
 } probe_t;
 
 static probe_state_t probe_state = { .connected = On };
 static probe_t probes[N_PROBE_MAX], *probe = NULL;
+static uint_fast8_t n_probes = 0;
+
+static inline probe_t *_get_probe (probe_id_t probe_id)
+{
+    uint_fast8_t idx = 0;
+    probe_t *probe = NULL;
+
+    if(n_probes) do {
+        if(probes[idx].probe_id == probe_id && probes[idx].input.get)
+            probe = &probes[idx];
+    } while(probe == NULL && ++idx < n_probes);
+
+    return probe;
+}
 
 ISR_CODE static void ISR_FUNC(probe_irq_handler)(uint8_t port, bool state)
 {
@@ -96,13 +109,7 @@ FLASHMEM static void probe_configure (bool is_probe_away, bool probing)
 
 FLASHMEM static bool probe_select (probe_id_t probe_id)
 {
-    uint_fast8_t idx = 0;
-    probe_t *selected_probe = NULL;
-
-    do {
-        if(probes[idx].probe_id == probe_id && probes[idx].get_input)
-            selected_probe = &probes[idx];
-    } while(selected_probe == NULL && ++idx < N_PROBE_MAX);
+    probe_t *selected_probe = _get_probe(probe_id);
 
     if(!probe_state.is_probing && selected_probe && selected_probe != probe) {
 
@@ -118,28 +125,16 @@ FLASHMEM static bool probe_select (probe_id_t probe_id)
 
 FLASHMEM static probe_flags_t probe_get_caps (probe_id_t probe_id)
 {
-    uint_fast8_t idx = 0;
-    probe_t *probe = NULL;
-
-    do {
-        if(probes[idx].probe_id == probe_id && probes[idx].get_input)
-            probe = &probes[idx];
-    } while(probe == NULL && ++idx < N_PROBE_MAX);
+    probe_t *probe = _get_probe(probe_id);
 
     return probe ? probe->flags : (probe_flags_t){0};
 }
 
 FLASHMEM static bool is_triggered (probe_id_t probe_id)
 {
-    uint_fast8_t idx = 0;
-    probe_t *probe = NULL;
+    probe_t *probe = _get_probe(probe_id);
 
-    do {
-        if(probes[idx].probe_id == probe_id && probes[idx].get_input)
-            probe = &probes[idx];
-    } while(probe == NULL && ++idx < N_PROBE_MAX);
-
-    return !!probe && probe->get_input(probe->input) ^ !!(settings.probe.value & probe->inverted_bit.value);
+    return !!probe && probe->input.get(probe->input.port) ^ !!(settings.probe.value & probe->inverted_bit.value);
 }
 
 // Returns the probe connected and triggered pin states.
@@ -153,16 +148,41 @@ ISR_CODE static probe_state_t ISR_FUNC(get_state)(void)
     if(probe_state.is_probing && probe_state.irq_enabled)
         state.triggered = probe_state.triggered;
     else
-        state.triggered = probe->get_input(probe->input) ^ probe_state.inverted;
+        state.triggered = probe->input.get(probe->input.port) ^ probe_state.inverted;
 
     return state;
 }
 
+FLASHMEM static void _probe_add (probe_id_t probe_id, void *input, get_probe_input_ptr get_input)
+{
+    probes[n_probes].input.port = input;
+    probes[n_probes].input.get = get_input;
+
+    switch((probes[n_probes].probe_id = probe_id)) {
+
+        case Probe_Toolsetter:
+            hal.driver_cap.toolsetter = On;
+            probes[n_probes].inverted_bit.invert_toolsetter_input = On;
+            break;
+
+        case Probe_2:
+            hal.driver_cap.probe2 = On;
+            probes[n_probes].inverted_bit.invert_probe2_input = On;
+            break;
+
+        default: // Probe_Default
+            hal.driver_cap.probe = On;
+            probes[n_probes].inverted_bit.invert_probe_pin = On;
+            break;
+    }
+
+    if(++n_probes == 2)
+        hal.probe.select = probe_select;
+}
+
 FLASHMEM bool probe_add (probe_id_t probe_id, uint8_t port, pin_irq_mode_t irq_mode, void *input, get_probe_input_ptr get_input)
 {
-    static uint_fast8_t n_probes = 0;
-
-    if(get_input == NULL || n_probes >= N_PROBE_MAX)
+    if(get_input == NULL || n_probes >= N_PROBE_MAX || _get_probe(probe_id))
         return false;
 
     bool can_latch;
@@ -172,29 +192,11 @@ FLASHMEM bool probe_add (probe_id_t probe_id, uint8_t port, pin_irq_mode_t irq_m
     else if(n_probes == 0)
         hal.signals_cap.probe_triggered = On;
 
-    probes[n_probes].probe_id = probe_id;
     probes[n_probes].port = port;
     probes[n_probes].flags.available = On;
     probes[n_probes].flags.connected = probe_state.connected;
     probes[n_probes].flags.latchable = can_latch;
     probes[n_probes].flags.watchable = !!(irq_mode & IRQ_Mode_Change);
-    probes[n_probes].input = input;
-    probes[n_probes].get_input = get_input;
-
-    switch(probe_id) {
-
-        case Probe_Toolsetter:
-            probes[n_probes].inverted_bit.invert_toolsetter_input = On;
-            break;
-
-        case Probe_2:
-            probes[n_probes].inverted_bit.invert_probe2_input = On;
-            break;
-
-        default: // Probe_Default
-            probes[n_probes].inverted_bit.invert_probe_pin = On;
-            break;
-    }
 
     hal.probe.configure = probe_configure;
     hal.probe.connected_toggle = probe_connected_toggle;
@@ -205,10 +207,23 @@ FLASHMEM bool probe_add (probe_id_t probe_id, uint8_t port, pin_irq_mode_t irq_m
     if(probe == NULL || probe_id == Probe_Default)
         probe = &probes[n_probes];
 
-    if(++n_probes == 2)
-        hal.probe.select = probe_select;
+    _probe_add(probe_id, input, get_input);
 
     return true;
+}
+
+FLASHMEM probe_input_t *probe_clone (probe_id_t base_id, probe_id_t probe_id, void *input, get_probe_input_ptr get_input)
+{
+    probe_t *base_probe;
+
+    if(get_input == NULL || _get_probe(probe_id) || (base_probe = _get_probe(base_id)) == NULL)
+        return NULL;
+
+    memcpy(&probes[n_probes], base_probe, sizeof(probe_t));
+
+    _probe_add(probe_id, input, get_input);
+
+    return &base_probe->input;
 }
 
 FLASHMEM probe_states_t probes_get_state (void)
@@ -217,11 +232,11 @@ FLASHMEM probe_states_t probes_get_state (void)
     probe_t *probe;
     probe_states_t states = {0};
 
-    for(idx = 0; idx < N_PROBE_MAX; idx++) {
-        if(probes[idx].get_input) {
+    for(idx = 0; idx < n_probes; idx++) {
+        if(probes[idx].input.get) {
             states.aquired = On;
             probe = &probes[idx];
-            if(probe->get_input(probe->input) ^ !!(settings.probe.value & probe->inverted_bit.value))
+            if(probe->input.get(probe->input.port) ^ !!(settings.probe.value & probe->inverted_bit.value))
                 states.flags |= (1 << probe->probe_id);
         }
     }

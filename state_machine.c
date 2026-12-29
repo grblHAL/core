@@ -786,7 +786,7 @@ FLASHMEM static void state_await_waypoint_retract (uint_fast16_t rt_exec)
         // NOTE: Clear accessory state after retract and after an aborted restore motion.
         park.plan_data.spindle.state.value = 0;
         park.plan_data.spindle.rpm = 0.0f;
-        park.plan_data.spindle.hal->set_state(park.plan_data.spindle.hal, park.plan_data.spindle.state, 0.0f); // De-energize
+        spindle_all_off(false); // De-energize
 
         if (!settings.safety_door.flags.keep_coolant_on) {
             park.plan_data.condition.coolant.value = 0;

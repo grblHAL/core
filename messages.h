@@ -49,7 +49,7 @@ typedef enum {
     Message_Stop = 22,                      //!< 22
     Message_CycleStart2TouchOff = 23,       //!< 23
     Message_NextMessage                     //!< 24 - next unassigned message number.
-} message_code_t;
+} __attribute__ ((__packed__)) message_code_t;
 
 typedef enum {
     Message_Plain = 0,
@@ -57,7 +57,7 @@ typedef enum {
     Message_Warning,
     Message_Error,
     Message_Debug
-} message_type_t;
+} __attribute__ ((__packed__)) message_type_t;
 
 typedef struct {
     message_code_t id;

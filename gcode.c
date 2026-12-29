@@ -829,6 +829,13 @@ FLASHMEM void gc_init (bool stop)
     gc_state.spindle = &gc_state.modal.spindle[0];
     gc_state.modal.spindle[0].hal = spindle_get(-1);
 
+    uint_fast8_t idx;
+
+    for(idx = 0; idx < N_SYS_SPINDLE; idx++) {
+        if(gc_state.modal.spindle[idx].hal)
+            spindle_override_disable(gc_state.modal.spindle[idx].hal, bit_istrue(gc_state.modal.override_ctrl.spindle_rpm_disable, bit(idx)));
+    }
+
 //    if(settings.flags.lathe_mode)
 //        gc_state.modal.plane_select = PlaneSelect_ZX;
 
@@ -2096,15 +2103,15 @@ status_code_t gc_execute_block (char *block)
                         break;
 
                     case 'L':
-                        if (mantissa > 0)
+                        if(mantissa > 0)
                             RETURN(Status_GcodeCommandValueNotInteger);
                         word_bit.parameter.l = On;
-                        gc_block.values.l = isnan(value) ? 0xFF : (uint8_t)int_value;
+                        gc_block.values.l = int_value;
                         break;
 
                     case 'N':
                         word_bit.parameter.n = On;
-                        gc_block.values.n = (int32_t)truncf(value);
+                        gc_block.values.n = int_value;
 #if NGC_EXPRESSIONS_ENABLE
                         skip_blocks = gc_state.skip_blocks;
 #endif
@@ -2236,6 +2243,10 @@ status_code_t gc_execute_block (char *block)
                 if(gc_block.words.mask & word_bit.parameter.mask)
                     RETURN(Status_GcodeWordRepeated); // [Word repeated]
 
+                // Track valueless parameters.
+                if(isnan(value))
+                    gc_block.no_value_words.mask |= word_bit.parameter.mask;
+
                 // Check for invalid negative values for words L, N, and O - H and T are checked later.
                 // NOTE: Negative value check is done here simply for code-efficiency.
                 if((word_bit.parameter.mask & uint_words.mask) && int_value < 0)
@@ -2309,6 +2320,9 @@ status_code_t gc_execute_block (char *block)
         gc_block.values.n = (int32_t)grbl.on_line_number_assigned((line_number_t)gc_block.values.n);
 
     if(command_words.G16) {
+
+        if(gc_block.no_value_words.mask)
+            RETURN(Status_GcodeValueWordMissing);
 
         if(gc_block.macro_call &&( gc_block.macro_call == MacroCall_NonModal ||  gc_state.g66_args == NULL)) {
             if(!gc_block.words.p)
@@ -2395,6 +2409,8 @@ status_code_t gc_execute_block (char *block)
 
         user_words.mask ^= gc_block.words.mask; // Flag "taken" words for user M-code execution
 
+        gc_block.no_value_words.mask &= ~user_words.mask;
+
         if((taken_words.mask = user_words.mask & axis_words_mask.mask))
             axis_words.mask &= ~gc_paramwords_to_axes(taken_words).mask;
 
@@ -2417,6 +2433,9 @@ status_code_t gc_execute_block (char *block)
             gc_block.values.t = 0.0f;
         }
     }
+
+    if(gc_block.no_value_words.mask)
+        RETURN(Status_GcodeValueWordMissing);
 
     if(gc_block.words.t) {
 
@@ -2953,7 +2972,7 @@ status_code_t gc_execute_block (char *block)
                     if(gc_block.modal.plane_select != PlaneSelect_ZX)
                         RETURN(Status_GcodeIllegalPlane);
 
-                    if(!isintf(gc_block.values.l) || gc_block.values.l < 0.0f || gc_block.values.l > 9.0f)
+                    if(gc_block.values.l > 9)
                         RETURN(Status_GcodeValueOutOfRange); // [Illegal orientation]
 
                     gc_block.modal.cutter_comp.orientation = (tool_orientation_t)gc_block.values.l;
@@ -3100,7 +3119,7 @@ status_code_t gc_execute_block (char *block)
             // [G10 L0 Errors]:  No tool table or tool in spindle.
             // [G10 L1, L10, L11 Errors]: P must be 0 to grbl.tool_table.n_tools. Axis words or R word missing.
 
-            uint8_t p_value = 0;
+            uint32_t p_value = 0;
 
             if(gc_block.values.l > 0) {
 
@@ -3113,11 +3132,14 @@ status_code_t gc_execute_block (char *block)
                 if(gc_block.values.p < 0.0f)
                     RETURN(Status_NegativeValue);
 
+                if(!isintf(gc_block.values.p))
+                    RETURN(Status_GcodeCommandValueNotInteger);
+
 #if CUTTER_COMP_ENABLE
                 if(!(gc_block.values.l == 2 || gc_block.values.l == 20) && gc_block.modal.cutter_comp.side)
                     RETURN(Status_CutterCompConflict);
 #endif
-                p_value = (uint8_t)truncf(gc_block.values.p); // Convert p value to int.
+                p_value = (uint32_t)truncf(gc_block.values.p); // Convert p value to int.
             }
 
             switch(gc_block.values.l) {
@@ -3721,7 +3743,7 @@ status_code_t gc_execute_block (char *block)
 
                         gc_block.words.r = Off;
 
-                        if(isequal_position_vector(gc_state.position, gc_block.values.xyz))
+                        if(x == 0.0f && y == 0.0f)
                             RETURN(Status_GcodeInvalidTarget); // [Invalid target]
 
                         // Convert radius value to proper units.

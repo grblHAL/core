@@ -665,10 +665,10 @@ FLASHMEM void limits_set_homing_axes (void)
 }
 
 // Check if homing is required.
-FLASHMEM bool limits_homing_required (void)
+FLASHMEM bool limits_homing_required (bool force)
 {
     return settings.homing.flags.enabled && settings.homing.flags.init_lock &&
-            (sys.cold_start || !settings.homing.flags.override_locks) &&
+            (force || sys.cold_start || !settings.homing.flags.override_locks) &&
               sys.homing.mask && (sys.homing.mask & sys.homed.mask) != sys.homing.mask;
 }
 

@@ -512,7 +512,7 @@ FLASHMEM static void set_machine_positions (axes_signals_t cycle)
     limits_set_machine_positions(cycle, true);
 }
 
-FLASHMEM static bool homing_cycle_validate (axes_signals_t cycle)
+FLASHMEM static axes_signals_t homing_cycle_validate (axes_signals_t cycle)
 {
     return cycle;
 }

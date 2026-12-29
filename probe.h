@@ -3,7 +3,7 @@
 
   Part of grblHAL
 
-  Copyright (c) 2020-2025 Terje Io
+  Copyright (c) 2020-2026 Terje Io
 
   grblHAL is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -69,8 +69,14 @@ typedef union {
     };
 } probe_flags_t;
 
+typedef struct {
+    void *port;
+    get_probe_input_ptr get;
+} probe_input_t;
+
 void probe_connected_event (void *data);
 bool probe_add (probe_id_t probe_id, uint8_t port, pin_irq_mode_t irq_mode, void *input, get_probe_input_ptr get_input);
+probe_input_t *probe_clone (probe_id_t base_id, probe_id_t probe_id, void *input, get_probe_input_ptr get_input);
 probe_states_t probes_get_state (void);
 
 #endif // _PROBE_H_

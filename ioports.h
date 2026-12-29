@@ -21,8 +21,6 @@
 
 #pragma once
 
-//#define IOPORTS_KEEP_DEPRECATED
-
 #define IOPORT_UNASSIGNED 255
 
 typedef enum {
@@ -160,22 +158,6 @@ typedef bool (*ll_ioport_register_interrupt_handler_ptr)(uint8_t port, uint8_t u
 
 typedef bool (*ioports_enumerate_callback_ptr)(xbar_t *properties, uint8_t port, void *data);
 
-//! Properties and handlers for auxiliary digital and analog I/O.
-typedef struct {
-    uint8_t num_digital_in;                         //!< Deprecated, use ioports_unclaimed() to get count.
-    uint8_t num_digital_out;                        //!< Deprecated, use ioports_unclaimed() to get count.
-    uint8_t num_analog_in;                          //!< Deprecated, use ioports_unclaimed() to get count.
-    uint8_t num_analog_out;                         //!< Deprecated, use ioports_unclaimed() to get count.
-    digital_out_ptr digital_out;                    //!< Optional handler for setting a digital output.
-    analog_out_ptr analog_out;                      //!< Optional handler for setting an analog output.
-    wait_on_input_ptr wait_on_input;                //!< Optional handler for reading a digital or analog input.
-    set_pin_description_ptr set_pin_description;    //!< Optional handler for setting a description of an auxiliary pin.
-    get_pin_info_ptr get_pin_info;                  //!< Optional handler for getting information about an auxiliary pin.
-    claim_port_ptr claim;                           //!< Optional handler for claiming an auxiliary pin for exclusive use.
-    swap_pins_ptr swap_pins;                        //!< Optional handler for swapping pins.
-    ioport_register_interrupt_handler_ptr register_interrupt_handler;
-} io_port_t;
-
 typedef union {
     control_signals_t *control;
     coolant_state_t *coolant;
@@ -303,16 +285,5 @@ void ioport_setting_changed (setting_id_t id);
 uint8_t ioports_map_reverse (io_ports_detail_t *type, uint8_t port);
 bool ioports_precompute_pwm_values (pwm_config_t *config, ioports_pwm_t *pwm_data, uint32_t clock_hz);
 uint_fast16_t ioports_compute_pwm_value (ioports_pwm_t *pwm_data, float value);
-#ifdef IOPORTS_KEEP_DEPRECATED
-#define iports_get_pnum(type, port) type.get_pnum(&type, port)
-#define ioports_map(type, port) ( type.map ? type.map[port] : port )
-#endif
-
-//
-bool ioports_add (io_ports_data_t *ports, io_port_type_t type, uint8_t n_in, uint8_t n_out); //!< Deprecated - use ioports_add_analog() or ioports_add_digital() instead.
-bool ioport_can_claim_explicit (void);                                                       //!< Deprecated - use ioports_can_do() instead.
-void ioport_assign_function (aux_ctrl_t *aux_ctrl, pin_function_t *function);                //!< Deprecated - use ioport_set_function() instead.
-void ioport_assign_out_function (aux_ctrl_out_t *aux_ctrl, pin_function_t *function);        //!< Deprecated - use ioport_set_function() instead.
-//
 
 /*EOF*/

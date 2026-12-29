@@ -438,7 +438,7 @@ FLASHMEM static status_code_t check_status (bool homing)
                 status = Status_HomingDisabled;
         } else if(settings.limits.flags.hard_enabled && settings.limits.flags.check_at_init && limit_signals_merge(hal.limits.get_state()).value)
             status = Status_LimitsEngaged;
-        else if(limits_homing_required())
+        else if(limits_homing_required(false))
             status = Status_HomingRequired;
     }
 
@@ -497,9 +497,10 @@ FLASHMEM static status_code_t go_home (sys_state_t state, axes_signals_t axes)
         st_go_idle();           // Set steppers to the settings idle state before returning.
         grbl.report.feedback_message(Message_None);
         // Execute startup scripts after successful homing.
-        if(sys.homing.mask && (sys.homing.mask & sys.homed.mask) == sys.homing.mask)
+        if(sys.homing.mask && (sys.homing.mask & sys.homed.mask) == sys.homing.mask) {
+            sys.flags.homing_required = Off;
             system_execute_startup(NULL);
-        else if(limits_homing_required()) { // Keep alarm state active if homing is required and not all axes homed.
+        } else if(limits_homing_required(false)) { // Keep alarm state active if homing is required and not all axes homed.
             sys.alarm = Alarm_HomingRequired;
             state_set(STATE_ALARM);
         }
