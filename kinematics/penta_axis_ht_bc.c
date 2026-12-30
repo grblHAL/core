@@ -18,6 +18,41 @@
 
 /*** EXPERIMENTAL AND UNTESTED, MIGTH BE REMOVED ***/
 
+/**
+ * Known issues:
+ * ; Bad handling of WCS changes during M851 mode:
+ * G55 
+ * ; Set G54 offsets to X0 Y0 Z0 B0 C0
+ * G54
+ * M850
+ * $H
+ * G1 X-20 Y-20 Z-100
+ * M851
+ * G1 X-20 Y-20 Z-100
+ * ; Set G55 offsets to X-10 Y-10 Z-30
+ * G55 ; Observe position X-10 Y-10 Z-70 in WCS
+ * G1 X-10 Y-10 Z-70
+ * ; now observe a move of X10 Y10 Z30 (relative to previous position)
+ * ; observe position X-20 Y-20 Z-40 in WCS
+
+ * ; Bad handling of WCS offsets when switching between M850 and M851 modes:
+ * G55 
+ * ; Set G54 offsets to X0 Y0 Z0 B0 C0
+ * G54
+ * ; set G55 offsets to X-10 Y-10 Z-30
+ * M850
+ * $H
+ * G1 X-20 Y-20 Z-100
+ * G55
+ * G1 X-10 Y-10 Z-70 ; Observe Position X-10 Y-10 Z-70 in WCS
+ * M851
+ * G1 X-20 Y-20 Z-100 ; Observe Position X-10 Y-10 Z-70 in WCS
+ * G55
+ * G1 X-10 Y-10 Z-70
+ * ; now observe a move of X10 Y10 Z30 (relative to previous position)
+ * ; observe position X-20 Y-20 Z-40 in WCS
+ */
+
 #include "../grbl.h"
 
 #if PENTA_AXIS_HT_BC
