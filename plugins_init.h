@@ -283,6 +283,11 @@
     mpg_init();
 #endif
 
+#if DUST_BOOT_ENABLE
+    extern void dust_boot_init (void);
+    dust_boot_init();
+#endif
+
 // End third party plugin definitions.
 
 #if ODOMETER_ENABLE
